@@ -1,122 +1,187 @@
-import React, { useState } from "react";
-const read = (key, fallback = []) =>
-  JSON.parse(localStorage.getItem(key) ?? "null") ?? fallback;
-const save = (key, value) => localStorage.setItem(key, JSON.stringify(value));
-const email = () => localStorage.getItem("session");
-const note = (
-  <p className="note">
-    Local demo · Use fictional details only. Data and files stay in this
-    browser. Anyone using it can access the demo admin.
-  </p>
-);
-function deck(key, file) {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open("syntaxia", 1);
-    request.onupgradeneeded = () => request.result.createObjectStore("files");
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => {
-      let db = request.result,
-        tx = db.transaction("files", file ? "readwrite" : "readonly"),
-        store = tx.objectStore("files"),
-        op = file ? store.put(file, key) : store.get(key);
-      tx.oncomplete = () => {
-        resolve(op.result);
-        db.close();
-      };
-      tx.onabort = () => reject(tx.error);
-    };
-  });
-}
-function Download({ entry }) {
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  RUBRIC_LIMITS,
+  createEmptyEntry,
+  services,
+  toServiceError,
+} from "./services";
+
+function DemoNotice() {
+  if (services.mode !== "demo") return null;
   return (
-    <button
-      type="button"
-      onClick={async () => {
-        const file = await deck(entry.fileId).catch(() => null);
-        if (!file) return alert("Deck unavailable in this browser.");
-        let a = document.createElement("a");
-        a.href = URL.createObjectURL(file);
-        a.download = file.name;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 30000);
-      }}
-    >
-      ↓ {entry.file}
-    </button>
+    <p className="note">
+      Local demo · Use fictional details only. Data and files stay in this
+      browser. Anyone using it can access the demo admin.
+    </p>
   );
 }
+
+function ConfigBlocked() {
+  return (
+    <div role="alert" className="note">
+      <strong>Service unavailable</strong>
+      <p>{services.configError}</p>
+    </div>
+  );
+}
+
+function Download({ entry }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  return (
+    <>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          setError("");
+          try {
+            const { blob, fileName } = await services.decks.downloadDeck(
+              entry.fileId,
+              entry.file,
+            );
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(blob);
+            a.download = fileName || entry.file || "deck";
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+          } catch (err) {
+            setError(toServiceError(err, "Deck unavailable in this browser.").message);
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        ↓ {entry.file}
+      </button>
+      {error && <p role="alert">{error}</p>}
+    </>
+  );
+}
+
 function Login({ route }) {
-  let [address, set] = useState(""),
-    [otp, issue] = useState(null),
-    [error, fail] = useState("");
-  function send() {
-    issue({
-      pin: String(Math.floor(100000 + Math.random() * 900000)),
-      until: Date.now() + 300000,
-    });
-    fail("");
+  const [address, setAddress] = useState("");
+  const [otp, setOtp] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const isStaff = route === "admin";
+
+  async function send() {
+    setBusy(true);
+    setError("");
+    try {
+      const challenge = await services.auth.requestOtp(address);
+      setOtp(challenge);
+    } catch (err) {
+      setError(toServiceError(err, "Could not send verification code.").message);
+    } finally {
+      setBusy(false);
+    }
   }
+
   return (
     <form
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
         if (!otp) return send();
-        if (Date.now() > otp.until || e.target.code.value !== otp.pin)
-          return fail(
-            "Invalid or expired code. Try again or request a new one.",
+        setBusy(true);
+        setError("");
+        try {
+          const user = await services.auth.verifyOtp(
+            otp.email,
+            e.target.code.value,
           );
-        localStorage.setItem("session", address.trim().toLowerCase());
-        location.hash = "student";
+          if (user.role === "organiser" || user.role === "juror") {
+            location.hash = "admin";
+          } else if (!isStaff) {
+            location.hash = "student";
+          }
+        } catch (err) {
+          setError(
+            toServiceError(
+              err,
+              "Invalid or expired code. Try again or request a new one.",
+            ).message,
+          );
+        } finally {
+          setBusy(false);
+        }
       }}
     >
       <h2>
         {otp
           ? "Verify email"
-          : route === "register"
-            ? "Register your team"
-            : "Student sign in"}
+          : isStaff
+            ? "Staff sign in"
+            : route === "register"
+              ? "Register your team"
+              : "Student sign in"}
       </h2>
-      {note}
+      <DemoNotice />
+      {isStaff && (
+        <p className="note">
+          Authorised reviewers and organisers only. Roles are assigned by an
+          administrator.
+        </p>
+      )}
       <label>
-        Team lead email
+        {isStaff ? "Staff email" : "Team lead email"}
         <input
           type="email"
           required
           value={address}
-          onChange={(e) => set(e.target.value)}
+          onChange={(e) => setAddress(e.target.value)}
           readOnly={!!otp}
         />
       </label>
       {otp && (
         <>
-          <p>
-            No email sent. Demo code <b>{otp.pin}</b> · Valid for 5 minutes
-          </p>
+          {otp.demoPin ? (
+            <p>
+              No email sent. Demo code <b>{otp.demoPin}</b> · Valid for 5 minutes
+            </p>
+          ) : (
+            <p>Enter the 6-digit verification code sent to {otp.email}.</p>
+          )}
           <label>
             Six-digit code
             <input
-              key={otp.pin}
+              key={otp.demoPin || otp.expiresAt}
               name="code"
               inputMode="numeric"
               maxLength="6"
               required
             />
           </label>
-          <button type="button" onClick={send}>
+          <button type="button" disabled={busy} onClick={send}>
             Resend
           </button>{" "}
-          <button type="button" onClick={() => issue(null)}>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setOtp(null);
+              setError("");
+            }}
+          >
             Change email
           </button>
         </>
       )}
       <p role="alert">{error}</p>
-      <button className="btn">
-        {otp ? "Verify & continue" : "Get demo code"}
+      <button className="btn" disabled={busy}>
+        {otp
+          ? "Verify & continue"
+          : services.mode === "demo"
+            ? "Get demo code"
+            : "Send verification code"}
       </button>
     </form>
   );
 }
+
 function Summary({ entry: d }) {
   return (
     <article>
@@ -145,29 +210,57 @@ function Summary({ entry: d }) {
     </article>
   );
 }
-function Student() {
-  const user = email();
-  let [d, set] = useState(
-      () =>
-        read("entries").find((x) => x.email === user) || {
-          email: user,
-          status: "Draft",
-          category: "School",
-          id: "SX-" + crypto.randomUUID().slice(0, 8).toUpperCase(),
-        },
-    ),
-    [step, go] = useState(0),
-    [msg, say] = useState(""),
-    [busy, wait] = useState(false);
+
+function Student({ session }) {
+  const user = session.email;
+  const [d, setD] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [step, go] = useState(0);
+  const [msg, say] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [busy, wait] = useState(false);
+
+  const loadEntry = useCallback(async () => {
+    setLoading(true);
+    setLoadError("");
+    try {
+      const existing = await services.entries.getMyEntry();
+      setD(existing || createEmptyEntry(user));
+    } catch (err) {
+      setLoadError(toServiceError(err, "Could not load your entry.").message);
+    } finally {
+      setLoading(false);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    loadEntry();
+  }, [loadEntry]);
+
   function edit(k, v) {
-    set({ ...d, [k]: v });
+    setD((old) => ({ ...old, [k]: v }));
     say("");
+    setActionError("");
   }
-  function persist(next = d) {
-    save("entries", [next, ...read("entries").filter((x) => x.email !== user)]);
-    set(next);
-    say("Saved on this device.");
+
+  async function persist(next = d) {
+    wait(true);
+    say("");
+    setActionError("");
+    try {
+      const saved = await services.entries.saveDraft(next);
+      setD(saved);
+      say("Saved on this device.");
+      return true;
+    } catch (err) {
+      setActionError(toServiceError(err, "Could not save draft.").message);
+      return false;
+    } finally {
+      wait(false);
+    }
   }
+
   function field(k, title, type = "text", required = true) {
     const Tag = type === "long" ? "textarea" : "input";
     return (
@@ -184,27 +277,59 @@ function Student() {
       </label>
     );
   }
+
   return (
     <>
       <div className="spread">
         {user}
         <button
-          onClick={() => {
-            localStorage.removeItem("session");
-            location.hash = "home";
+          disabled={busy}
+          onClick={async () => {
+            wait(true);
+            try {
+              await services.auth.signOut();
+              location.hash = "home";
+            } catch (err) {
+              setActionError(toServiceError(err, "Could not sign out.").message);
+            } finally {
+              wait(false);
+            }
           }}
         >
           Sign out
         </button>
       </div>
-      {note}
-      {d.status !== "Draft" ? (
+      <DemoNotice />
+      {loading ? (
+        <p role="status">Loading your entry...</p>
+      ) : loadError ? (
+        <div role="alert">
+          <p>{loadError}</p>
+          <button type="button" onClick={loadEntry}>
+            Retry
+          </button>
+        </div>
+      ) : d.status !== "Draft" ? (
         <>
           <h2>{d.status}</h2>
           <Summary entry={d} />
           {d.status === "Shortlisted" && (
             <button
-              onClick={() => persist({ ...d, status: "Attendance confirmed" })}
+              disabled={busy}
+              onClick={async () => {
+                wait(true);
+                setActionError("");
+                try {
+                  const updated = await services.entries.confirmAttendance();
+                  setD(updated);
+                } catch (err) {
+                  setActionError(
+                    toServiceError(err, "Could not confirm attendance.").message,
+                  );
+                } finally {
+                  wait(false);
+                }
+              }}
             >
               Confirm attendance in Gurgaon
             </button>
@@ -212,29 +337,46 @@ function Student() {
           {d.status === "Submitted" && (
             <p>Your entry is locked. Check back here for the shortlist.</p>
           )}
+          {actionError && <p role="alert">{actionError}</p>}
         </>
       ) : (
         <form
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
+            setActionError("");
             if (
               step === 0 &&
               d.members?.split(",").filter((x) => x.trim()).length > 3
-            )
+            ) {
               return say("Add up to three teammates.");
-            if (step === 1 && !d.file) return say("Select a deck first.");
+            }
+            if (step === 1 && !d.file) {
+              return say("Select a deck first.");
+            }
             if (step === 2) {
-              if (read("closed", false)) return say("Submissions have closed.");
-              persist({
-                ...d,
-                status: "Submitted",
-                submitted: new Date().toISOString(),
-              });
-            } else {
-              persist();
-              go(step + 1);
+              wait(true);
               say("");
-              window.scrollTo(0, 0);
+              try {
+                const submitted = await services.entries.submitEntry(d);
+                setD(submitted);
+                say("Submitted.");
+              } catch (err) {
+                const message = toServiceError(
+                  err,
+                  "Could not submit your entry.",
+                ).message;
+                say(message);
+                setActionError(message);
+              } finally {
+                wait(false);
+              }
+            } else {
+              const ok = await persist(d);
+              if (ok) {
+                go(step + 1);
+                say("");
+                window.scrollTo(0, 0);
+              }
             }
           }}
         >
@@ -275,23 +417,36 @@ function Student() {
                   type="file"
                   accept=".pdf,.pptx"
                   onChange={async (e) => {
-                    let file = e.target.files[0];
+                    const file = e.target.files[0];
                     e.target.value = "";
                     if (!file) return;
-                    if (
-                      !/\.(pdf|pptx)$/i.test(file.name) ||
-                      !file.size ||
-                      file.size > 20 * 1024 * 1024
-                    )
-                      return say("Choose a non-empty PDF or PPTX up to 20 MB.");
+                    setActionError("");
+                    try {
+                      services.decks.validateFile(file);
+                    } catch (err) {
+                      return say(
+                        toServiceError(
+                          err,
+                          "Choose a non-empty PDF or PPTX up to 20 MB.",
+                        ).message,
+                      );
+                    }
                     wait(true);
                     try {
-                      let id = crypto.randomUUID();
-                      await deck(id, file);
-                      set((old) => ({ ...old, fileId: id, file: file.name }));
+                      const uploaded = await services.decks.uploadDeck(file);
+                      setD((old) => ({
+                        ...old,
+                        fileId: uploaded.fileId,
+                        file: uploaded.fileName,
+                      }));
                       say("Deck ready. Save your draft or continue.");
-                    } catch {
-                      say("Could not store the file. Check browser storage.");
+                    } catch (err) {
+                      say(
+                        toServiceError(
+                          err,
+                          "Could not store the file. Check browser storage.",
+                        ).message,
+                      );
                     } finally {
                       wait(false);
                     }
@@ -314,13 +469,16 @@ function Student() {
             </>
           )}
           <p role="status">{msg}</p>
+          {actionError && actionError !== msg && (
+            <p role="alert">{actionError}</p>
+          )}
           <div className="actions">
             {step > 0 && (
-              <button type="button" onClick={() => go(step - 1)}>
+              <button type="button" disabled={busy} onClick={() => go(step - 1)}>
                 Back
               </button>
             )}
-            <button type="button" disabled={busy} onClick={() => persist()}>
+            <button type="button" disabled={busy} onClick={() => persist(d)}>
               Save draft
             </button>
             <button className="btn" disabled={busy}>
@@ -332,167 +490,378 @@ function Student() {
     </>
   );
 }
-function Admin() {
-  let [list, set] = useState(() => read("entries")),
-    [q, search] = useState(""),
-    [closed, toggle] = useState(() => read("closed", false));
-  const entries = list.filter((x) => x.status !== "Draft");
-  function update(item, patch) {
-    let next = list.map((x) => (x.id === item.id ? { ...item, ...patch } : x));
-    save("entries", next);
-    set(next);
-  }
+
+function Admin({ session }) {
+  const [entries, setEntries] = useState([]);
+  const [messages, setMessages] = useState([]);
+  const [settings, setSettings] = useState({
+    id: "demo-2027",
+    closed: false,
+    finalistCap: 100,
+    maxDeckBytes: 20 * 1024 * 1024,
+  });
+  const [q, search] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const canManage = services.mode === "demo" || session?.role === "organiser";
+
+  const loadDesk = useCallback(async () => {
+    setLoading(true);
+    setLoadError("");
+    try {
+      const [reviewEntries, compSettings, enquiries] = await Promise.all([
+        services.entries.listReviewEntries(),
+        services.settings.getSettings(),
+        canManage ? services.enquiries.listEnquiries() : Promise.resolve([]),
+      ]);
+      setEntries(reviewEntries);
+      setSettings(compSettings);
+      setMessages(enquiries);
+    } catch (err) {
+      setLoadError(toServiceError(err, "Could not load review desk.").message);
+    } finally {
+      setLoading(false);
+    }
+  }, [canManage]);
+
+  useEffect(() => {
+    loadDesk();
+  }, [loadDesk]);
+
+  const finalistsCount = entries.filter((x) =>
+    ["Shortlisted", "Attendance confirmed"].includes(x.status),
+  ).length;
+  const filteredEntries = entries.filter((d) =>
+    [d.team, d.title, d.id].join(" ").toLowerCase().includes(q),
+  );
+
   return (
     <>
-      <h2>Review desk</h2>
-      {note}
-      <div className="spread">
-        <strong>
-          {entries.length} entries ·{" "}
-          {
-            entries.filter((x) =>
-              ["Shortlisted", "Attendance confirmed"].includes(x.status),
-            ).length
-          }{" "}
-          finalists
-        </strong>
-        <button
-          onClick={() => {
-            save("closed", !closed);
-            toggle(!closed);
-          }}
-        >
-          {closed ? "Open" : "Close"} submissions
-        </button>
-      </div>
-      <label>
-        Find a team
-        <input
-          type="search"
-          placeholder="Search team, project or ID"
-          onChange={(e) => search(e.target.value.toLowerCase())}
-        />
-      </label>
-      {!entries.length && (
-        <p>
-          No submissions yet. <a href="#register">Create a test entry ↗</a>
-        </p>
+      {services.mode !== "demo" && session && (
+        <div className="spread">
+          <span>
+            {session.email} · {session.role}
+          </span>
+          <button
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await services.auth.signOut();
+                location.hash = "home";
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Sign out
+          </button>
+        </div>
       )}
-      {entries
-        .filter((d) =>
-          [d.team, d.title, d.id].join(" ").toLowerCase().includes(q),
-        )
-        .map((d) => (
-          <details key={d.id}>
-            <summary>
-              {d.team} · {d.status} · {d.score ?? "—"}/100
-            </summary>
-            <Summary entry={d} />
-            {d.status === "Submitted" && (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const data = Object.fromEntries(new FormData(e.target));
-                  update(d, {
-                    review: data,
-                    score: limits.reduce((n, [k]) => n + Number(data[k]), 0),
-                  });
+      <h2>Review desk</h2>
+      <DemoNotice />
+      {loading ? (
+        <p role="status">Loading review desk...</p>
+      ) : loadError ? (
+        <div role="alert">
+          <p>{loadError}</p>
+          <button type="button" onClick={loadDesk}>
+            Retry
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="spread">
+            <strong>
+              {entries.length} entries · {finalistsCount} finalists
+            </strong>
+            {canManage && (
+              <button
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  setActionError("");
+                  try {
+                    const next = await services.settings.setSubmissionsClosed(
+                      !settings.closed,
+                    );
+                    setSettings(next);
+                  } catch (err) {
+                    setActionError(
+                      toServiceError(err, "Could not update submission window.")
+                        .message,
+                    );
+                  } finally {
+                    setBusy(false);
+                  }
                 }}
               >
-                <div className="grid">
-                  {limits.map(([k, n]) => (
-                    <label key={k}>
-                      {k} / {n}
-                      <input
-                        name={k}
-                        type="number"
-                        min="0"
-                        max={n}
-                        required
-                        defaultValue={d.review?.[k]}
-                      />
-                    </label>
-                  ))}
-                </div>
-                <label>
-                  Private notes
-                  <textarea name="notes" defaultValue={d.review?.notes} />
-                </label>
-                <button>Save score</button>
-                {d.score != null && (
-                  <div className="actions">
-                    {["Shortlisted", "Not selected"].map((s) => (
-                      <button
-                        key={s}
-                        type="button"
-                        onClick={() => {
-                          if (
-                            s === "Shortlisted" &&
-                            entries.filter((x) =>
-                              ["Shortlisted", "Attendance confirmed"].includes(
-                                x.status,
-                              ),
-                            ).length >= 100
-                          )
-                            return alert("100 finalist places filled.");
-                          if (
-                            confirm("Publish “" + s + "” for " + d.team + "?")
-                          )
-                            update(d, { status: s });
-                        }}
-                      >
-                        Publish · {s}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </form>
+                {settings.closed ? "Open" : "Close"} submissions
+              </button>
             )}
-          </details>
-        ))}
-      <h3>Contact inbox</h3>
-      {read("messages").map((m, i) => (
-        <p key={i}>
-          {m.email} — {m.message}
-        </p>
-      ))}
+          </div>
+          {actionError && <p role="alert">{actionError}</p>}
+          <label>
+            Find a team
+            <input
+              type="search"
+              placeholder="Search team, project or ID"
+              onChange={(e) => search(e.target.value.toLowerCase())}
+            />
+          </label>
+          {!entries.length ? (
+            <p>
+              {services.mode === "demo" ? (
+                <>
+                  No submissions yet.{" "}
+                  <a href="#register">Create a test entry ↗</a>
+                </>
+              ) : (
+                "No submissions assigned or available yet."
+              )}
+            </p>
+          ) : !filteredEntries.length ? (
+            <p>No matching submissions found.</p>
+          ) : (
+            filteredEntries.map((d) => (
+              <details key={d.id}>
+                <summary>
+                  {d.team} · {d.status} · {d.score ?? "—"}/100
+                </summary>
+                <Summary entry={d} />
+                {d.status === "Submitted" && (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      const data = Object.fromEntries(new FormData(e.target));
+                      setBusy(true);
+                      setActionError("");
+                      try {
+                        const updated = await services.entries.saveReview(
+                          d.id,
+                          {
+                            Clarity: Number(data.Clarity),
+                            Originality: Number(data.Originality),
+                            Feasibility: Number(data.Feasibility),
+                            Impact: Number(data.Impact),
+                            notes: String(data.notes || ""),
+                          },
+                        );
+                        setEntries((prev) =>
+                          prev.map((x) => (x.id === d.id ? updated : x)),
+                        );
+                      } catch (err) {
+                        setActionError(
+                          toServiceError(err, "Could not save review.").message,
+                        );
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    <div className="grid">
+                      {RUBRIC_LIMITS.map(([k, n]) => (
+                        <label key={k}>
+                          {k} / {n}
+                          <input
+                            name={k}
+                            type="number"
+                            min="0"
+                            max={n}
+                            required
+                            defaultValue={d.review?.[k]}
+                          />
+                        </label>
+                      ))}
+                    </div>
+                    <label>
+                      Private notes
+                      <textarea name="notes" defaultValue={d.review?.notes} />
+                    </label>
+                    <button disabled={busy}>Save score</button>
+                    {canManage && d.score != null && (
+                      <div className="actions">
+                        {["Shortlisted", "Not selected"].map((s) => (
+                          <button
+                            key={s}
+                            type="button"
+                            disabled={busy}
+                            onClick={async () => {
+                              if (
+                                s === "Shortlisted" &&
+                                finalistsCount >= settings.finalistCap
+                              ) {
+                                return alert("100 finalist places filled.");
+                              }
+                              if (!confirm("Publish “" + s + "” for " + d.team + "?")) {
+                                return;
+                              }
+                              setBusy(true);
+                              setActionError("");
+                              try {
+                                const updated =
+                                  await services.entries.publishDecision(
+                                    d.id,
+                                    /** @type {"Shortlisted" | "Not selected"} */ (s),
+                                  );
+                                setEntries((prev) =>
+                                  prev.map((x) => (x.id === d.id ? updated : x)),
+                                );
+                              } catch (err) {
+                                setActionError(
+                                  toServiceError(
+                                    err,
+                                    "Could not publish decision.",
+                                  ).message,
+                                );
+                              } finally {
+                                setBusy(false);
+                              }
+                            }}
+                          >
+                            Publish · {s}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </form>
+                )}
+              </details>
+            ))
+          )}
+          {canManage && (
+            <>
+              <h3>Contact inbox</h3>
+              {!messages.length ? (
+                <p>No messages yet.</p>
+              ) : (
+                messages.map((m, i) => (
+                  <p key={m.id || i}>
+                    {m.email} — {m.message}
+                  </p>
+                ))
+              )}
+            </>
+          )}
+        </>
+      )}
     </>
   );
 }
-const limits = [
-  ["Clarity", 20],
-  ["Originality", 25],
-  ["Feasibility", 25],
-  ["Impact", 30],
-];
-export function Portal({ route }) {
+
+function AccessDenied({ session }) {
+  return (
+    <div role="alert">
+      <h2>Access restricted</h2>
+      <p>
+        Signed in as {session.email} ({session.role}). The review desk is
+        restricted to authorised jurors and organisers.
+      </p>
+      <div className="actions">
+        <a className="btn" href="#student">
+          Go to My entry
+        </a>
+        <button
+          type="button"
+          onClick={async () => {
+            await services.auth.signOut();
+            location.hash = "admin";
+          }}
+        >
+          Sign out
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function Portal({ route, session, authReady }) {
+  if (services.configError) {
+    return (
+      <section className="panel">
+        <ConfigBlocked />
+      </section>
+    );
+  }
+  if (route === "admin") {
+    if (services.mode === "demo") {
+      return (
+        <section className="panel">
+          <Admin session={session} />
+        </section>
+      );
+    }
+    return (
+      <section className="panel">
+        {!authReady ? (
+          <p role="status">Checking session...</p>
+        ) : !session ? (
+          <Login route="admin" />
+        ) : session.role !== "organiser" && session.role !== "juror" ? (
+          <AccessDenied session={session} />
+        ) : (
+          <Admin session={session} />
+        )}
+      </section>
+    );
+  }
   return (
     <section className="panel">
-      {route === "admin" ? (
-        <Admin />
-      ) : route === "student" && email() ? (
-        <Student />
+      {route === "student" && !authReady ? (
+        <p role="status">Checking session...</p>
+      ) : route === "student" && session ? (
+        <Student session={session} />
       ) : (
         <Login route={route} />
       )}
     </section>
   );
 }
+
 export function Contact() {
-  const [sent, set] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  if (services.configError) {
+    return (
+      <section className="panel">
+        <h2>Contact us</h2>
+        <ConfigBlocked />
+      </section>
+    );
+  }
+
   return (
     <section className="panel">
       <h2>Contact us</h2>
-      {note}
+      <DemoNotice />
       <form
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
-          save("messages", [
-            ...read("messages"),
-            Object.fromEntries(new FormData(e.target)),
-          ]);
-          e.target.reset();
-          set(true);
+          const form = e.target;
+          const payload = Object.fromEntries(new FormData(form));
+          setBusy(true);
+          setSent(false);
+          setError("");
+          try {
+            await services.enquiries.submitEnquiry({
+              email: String(payload.email || ""),
+              message: String(payload.message || ""),
+            });
+            form.reset();
+            setSent(true);
+          } catch (err) {
+            setError(
+              toServiceError(err, "Could not save your enquiry. Try again.")
+                .message,
+            );
+          } finally {
+            setBusy(false);
+          }
         }}
       >
         <label>
@@ -503,17 +872,27 @@ export function Contact() {
           Message
           <textarea name="message" required />
         </label>
-        <button>Save to demo inbox</button>
-        {sent && <p role="status">Saved locally. No message was sent.</p>}
+        <button disabled={busy}>
+          {services.mode === "demo" ? "Save to demo inbox" : "Send message"}
+        </button>
+        {error && <p role="alert">{error}</p>}
+        {sent && (
+          <p role="status">
+            {services.mode === "demo"
+              ? "Saved locally. No message was sent."
+              : "Message sent to the organisers."}
+          </p>
+        )}
       </form>
     </section>
   );
 }
+
 export function Terms() {
   return (
     <section className="panel">
       <h2>Terms & conditions</h2>
-      {note}
+      <DemoNotice />
       <p>
         Sample competition rules · One original entry per team of one to four
         school or college students in India. Obtain permission from your

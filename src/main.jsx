@@ -4,6 +4,7 @@ import "@fontsource-variable/figtree/index.css";
 import "@fontsource-variable/space-grotesk/index.css";
 import "./style.css";
 import { Portal, Contact, Terms } from "./Portal";
+import { services } from "./services";
 const people =
   "Anika Rao|Kabir Sethi|Riya Kapoor|Neel Mehta|Mira Sen|Aarav Nair|Sonal Das|Vivaan Bhat|Tara Shah|Rohan Joshi|Isha Jain|Dhruv Bose|Naina Paul|Aman Malik|Sara Roy|Ravi Menon|Dev Arora|Priya Rao|Zara Khan|Arjun Basu".split(
     "|",
@@ -79,7 +80,7 @@ function Brand() {
     </a>
   );
 }
-function Header({ route }) {
+function Header({ route, session }) {
   let [open, set] = useState(false);
   return (
     <header
@@ -96,8 +97,12 @@ function Header({ route }) {
         ))}
       </nav>
       <div className="actions">
-        {localStorage.getItem("session") ? (
-          <a href="#student">My entry</a>
+        {session ? (
+          session.role === "organiser" || session.role === "juror" ? (
+            <a href="#admin">Review desk</a>
+          ) : (
+            <a href="#student">My entry</a>
+          )
         ) : (
           <a href="#signin">Sign in</a>
         )}
@@ -245,6 +250,32 @@ function Home() {
 }
 function App() {
   let [route, set] = useState(location.hash.slice(1) || "home");
+  let [session, setSession] = useState(null);
+  let [authReady, setAuthReady] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    services.auth
+      .getSession()
+      .then((user) => {
+        if (active) setSession(user);
+      })
+      .catch(() => {
+        if (active) setSession(null);
+      })
+      .finally(() => {
+        if (active) setAuthReady(true);
+      });
+    const unsubscribe = services.auth.subscribe((user) => {
+      setSession(user);
+      setAuthReady(true);
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
+
   useEffect(() => {
     const sync = () => set(location.hash.slice(1) || "home");
     window.addEventListener("hashchange", sync);
@@ -257,14 +288,19 @@ function App() {
   }, [route]);
   return (
     <>
-      <Header route={route} />
+      <Header route={route} session={session} />
       <main>
         {route === "terms" ? (
           <Terms />
         ) : route === "contact" ? (
           <Contact />
         ) : ["signin", "register", "student", "admin"].includes(route) ? (
-          <Portal key={route} route={route} />
+          <Portal
+            key={route}
+            route={route}
+            session={session}
+            authReady={authReady}
+          />
         ) : (
           <Home />
         )}
@@ -273,8 +309,12 @@ function App() {
         <Brand />
         <a href="#contact">Contact</a>
         <a href="#terms">Terms & conditions</a>
-        <a href="#admin">Admin demo</a>
-        <span>2027 · Frontend preview</span>
+        <a href="#admin">
+          {services.mode === "demo" ? "Admin demo" : "Staff portal"}
+        </a>
+        <span>
+          {services.mode === "demo" ? "2027 · Frontend preview" : "2027 · Syntaxia"}
+        </span>
       </footer>
     </>
   );
