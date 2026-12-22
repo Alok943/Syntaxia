@@ -49,6 +49,32 @@ Follow README.md. React and Vite support a static frontend handoff. Hash navigat
 
 Run npm.cmd test. Review test-results/1440.jpg, 390.jpg and 320.jpg. The test uses a synthetic file for transport checks only. Also open a real sample PDF manually when integrating storage. Test a 20 MB boundary, a larger file, empty file, unsupported extension, expired code, offline retry, duplicate click and keyboard-only use. Record observed results separately from planned checks.
 
+## Deployment architecture
+
+Step 5 is recorded as complete in [IMPLEMENTATION_LOG.md](IMPLEMENTATION_LOG.md). Continue with step 6 from the existing src/services contracts. Preserve demoAdapter.js and the UI. The following is the target setup, pending provisioning.
+
+| Service | Responsibility |
+| --- | --- |
+| Vercel | Serve the Vite frontend. Build with npm run build and publish dist. Keep the existing hash routes. |
+| Supabase | Issue and verify email OTPs, maintain sessions, store competition records in Postgres and decks in a private Storage bucket. |
+| Resend | Deliver Supabase Auth messages through custom SMTP. Render uses the Resend API separately for receipts, shortlist announcements and contact notifications. |
+| Render | Run a Node API in server/ for protected submission, evaluation, upload authorisation, publication and email workflows. Keep the API stateless. |
+
+### Configuration boundaries
+
+- Vercel public build settings — VITE_APP_MODE=live, VITE_DISABLE_DEMO=true, VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY and VITE_API_BASE_URL. Wire the live factory before switching modes. Missing settings must show a setup error.
+- Render runtime settings — SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, ALLOWED_ORIGINS, RESEND_API_KEY and EMAIL_FROM. Use the assigned PORT. Add a backend-only Supabase secret only for jobs requiring elevated privileges. Keep ordinary queries scoped to the signed-in user.
+- Supabase Auth settings — configure Resend SMTP with a verified sender, a dedicated credential and a numeric code template. Configure the deployed site URL and approved callbacks. Keep SMTP credentials out of the frontend and Git.
+- Keep local, preview and production data separate. Use placeholder values in example files. Use an isolated Syntaxia project to avoid touching existing applications.
+
+### Integration order for Antigravity
+
+1. Extend src/services/index.js with a live adapter matching contracts.js. Connect the student login and a protected staff sign-in to Supabase Auth. Resend only delivers the code. Remove visible demo codes and open admin access in live mode.
+2. Add a Render API with GET /health and GET /me. Validate the bearer token and resolve the role from trusted records. Verify 401 for no session and 403 for a student attempting staff actions. Implement and test the row policies before exposing any records.
+3. Authorise uploads through Render. Send file bytes directly to a private staging path in Supabase Storage. Validate the uploaded file before attaching it to a team. Use short-lived download access for authorised readers. Never store decks on Render's filesystem.
+4. Use database transactions for submission and shortlist publication. Persist notification jobs with unique event IDs in the same transaction. Send through Resend after commit, record delivery attempts and retry without duplicating messages or reverting a decision.
+5. Deploy the API on Render first, set its URL on Vercel, then configure approved frontend origins on Render. Check the complete flow with two test inboxes and separate browser profiles. Keep real participant intake closed until step 9 passes.
+
 ## 5. Antigravity task 1 — isolate data access
 
 Copy this prompt into Antigravity with this folder open.
@@ -59,7 +85,7 @@ After each step, give Antigravity the next numbered section, request the smalles
 
 ## 6. Antigravity task 2 — authentication and permissions
 
-Suggested backend is Supabase. Create a separate project, version migrations, and document the project URL and publishable key in .env.example. Keep privileged credentials exclusively server-side. Use email OTP delivery, a real numeric email template, expiry, resend cooldown, attempt limits, logout and session restoration. Check delivery to an external test inbox. Remove the on-screen code in live mode.
+Use Supabase Auth with Resend SMTP and a Render API. Create or select a dedicated Syntaxia project, version migrations, and document the project URL and publishable key in .env.example. Keep privileged credentials exclusively server-side. Use email OTP delivery, a real numeric email template, expiry, resend cooldown, attempt limits, logout and session restoration. Check delivery to an external test inbox. Remove the on-screen code in live mode.
 
 Provision organiser and juror roles through a trusted admin process. Restrict routes and enforce equivalent permissions at the data layer. Enable row-level policies and private storage policies. Test with two unrelated students, an assigned juror, an unassigned juror and an organiser. Verify that direct requests cannot bypass permissions. Never accept role changes from registration fields.
 
