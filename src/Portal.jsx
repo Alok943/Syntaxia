@@ -4,6 +4,7 @@ import {
   PRIZE_AMOUNTS,
   createEmptyEntry,
   formatSubmittedIST,
+  projectSummary,
   toServiceError,
 } from "./services";
 import { useServices } from "./services/context";
@@ -429,6 +430,11 @@ export function Student({ session }) {
     setSubmitKey(crypto.randomUUID());
   }
 
+  function editSummary(text) {
+    edit("problem", text);
+    edit("solution", text);
+  }
+
   async function persist(next = d) {
     wait(true);
     say("");
@@ -696,8 +702,19 @@ export function Student({ session }) {
             ) : step === 1 ? (
               <>
                 {field("title", "Project title")}
-                {field("problem", "What problem are you solving?", "long")}
-                {field("solution", "How does your solution work?", "long")}
+                <label>
+                  Give a summary of your project/work
+                  <textarea
+                    required
+                    maxLength={3000}
+                    value={projectSummary(d)}
+                    onChange={(e) => editSummary(e.target.value)}
+                    onBlur={(e) => {
+                      const trimmed = e.target.value.trim();
+                      if (trimmed !== e.target.value) editSummary(trimmed);
+                    }}
+                  />
+                </label>
                 {field("link", "Prototype URL · optional", "url", false)}
                 <label>
                   Presentation · PDF or PPTX up to 20 MB

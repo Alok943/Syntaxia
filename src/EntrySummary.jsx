@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { toServiceError } from "./services";
+import { projectSummary, toServiceError } from "./services";
 import { useServices } from "./services/context";
 
 export function DemoNotice() {
@@ -148,10 +148,8 @@ export function Summary({ entry: d }) {
           .join(" · ")}
       </p>
       {d.members && <p>Teammates · {d.members}</p>}
-      <strong>Problem</strong>
-      <p>{d.problem}</p>
-      <strong>Solution</strong>
-      <p>{d.solution}</p>
+      <strong>Project summary</strong>
+      <p style={{ whiteSpace: "pre-line" }}>{projectSummary(d)}</p>
       {/^https?:\/\//i.test(d.link) && (
         <p>
           <a href={d.link} target="_blank" rel="noreferrer">

@@ -299,3 +299,5 @@ Ten teams, a five-place cap and dates relative to today, so the window is always
 Follow-up: removed the Replay intro and Pause motion buttons. The device reduced-motion setting still turns motion off. `demo@syntaxia.test` opens the walkthrough from either sign-in form.
 
 The demo test uses a mocked live session. It does not verify hosted sign-in or hosted judging.
+
+The entry form now asks for one project summary instead of separate problem and solution answers. The text is stored in both existing columns because `submit_entry` requires each. No migration.

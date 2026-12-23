@@ -83,8 +83,9 @@ try {
     await fill(s, v);
   await click("Continue →");
   await fill("Project title", "Greywater");
-  await fill("What problem", "Water waste");
-  await fill("How does", "Reuse");
+  await fill("Give a summary", "Reuse greywater ");
+  await p.getByLabel("Give a summary").blur();
+  assert.equal(await p.locator("textarea").count(), 1);
   const upload = (name) =>
     p.locator("[type=file]").setInputFiles({
       name,
@@ -103,6 +104,9 @@ try {
   await p.getByRole("heading", { name: "Your idea" }).waitFor();
   await click("Continue →");
   await p.getByRole("heading", { name: "Review entry" }).waitFor();
+  await p.getByText("Reuse greywater", { exact: true }).waitFor();
+  const [saved] = await p.evaluate(() => JSON.parse(localStorage.getItem("entries")));
+  assert.deepEqual([saved.problem, saved.solution], ["Reuse greywater", "Reuse greywater"]);
   const [terms] = await Promise.all([
     p.waitForEvent("popup"),
     p.getByRole("link", { name: "terms", exact: true }).click(),

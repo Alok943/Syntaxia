@@ -258,6 +258,16 @@ export function stripPrivateReviewData(entry) {
 }
 
 /**
+ * The form asks for one project summary. The API and database still require both `problem` and
+ * `solution`, so the form stores the summary in each. Older entries with two answers are joined.
+ * @param {StudentEntry} entry
+ * @returns {string}
+ */
+export function projectSummary({ problem = "", solution = "" }) {
+  return problem === solution ? problem : [problem, solution].filter(Boolean).join("\n\n");
+}
+
+/**
  * @param {string} email
  * @returns {StudentEntry}
  */

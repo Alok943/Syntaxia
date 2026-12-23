@@ -4,6 +4,7 @@ import { createDemoServices } from "../src/services/demoAdapter.js";
 import {
   createServices,
   formatSubmittedIST,
+  projectSummary,
   stripPrivateReviewData,
 } from "../src/services/index.js";
 
@@ -42,6 +43,12 @@ describe("Frontend service factory and security boundaries", () => {
     });
     assert.equal(s.mode, "live");
     assert.equal(s.configError, null);
+  });
+
+  it("shows one summary and joins older two-part answers", () => {
+    assert.equal(projectSummary({}), "");
+    assert.equal(projectSummary({ problem: "Same", solution: "Same" }), "Same");
+    assert.equal(projectSummary({ problem: "Why", solution: "How" }), "Why\n\nHow");
   });
 
   it("strips private review fields from student entry responses", () => {

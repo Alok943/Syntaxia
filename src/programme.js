@@ -189,7 +189,7 @@ export const faq = [
   ],
   [
     "What should I submit?",
-    "Describe the problem and your solution. Upload one PDF or PPTX presentation up to 20 MB. You can also link to a prototype or video.",
+    "Give a summary of your project. Upload one PDF or PPTX presentation up to 20 MB. You can also link to a prototype or video.",
   ],
   [
     "How are entries judged?",
