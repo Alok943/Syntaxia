@@ -1,12 +1,17 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { createEmptyEntry, services, toServiceError } from "./services";
-
+import {
+  PRIZE_AMOUNTS,
+  createEmptyEntry,
+  formatSubmittedIST,
+  services,
+  toServiceError,
+} from "./services";
 import { EntryArtwork, EntryProgress } from "./EntryArtwork";
 import "./entry.css";
+import "./info.css";
 import { DemoNotice, Download, Summary } from "./EntrySummary";
 import { ReviewDesk } from "./ReviewDesk";
-import { PaperPlane, RuleSheet } from "./InfoArtwork";
-import "./info.css";
+
 function ConfigBlocked() {
   return (
     <div role="alert" className="note">
@@ -21,8 +26,23 @@ function Login({ route }) {
   const [otp, setOtp] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
   const isStaff = route === "admin";
   const registering = route === "register";
+
+  useEffect(() => {
+    if (!otp?.resendAvailableAt || services.mode === "demo") {
+      setCooldown(0);
+      return;
+    }
+    const tick = () => {
+      const remaining = Math.max(0, Math.ceil((otp.resendAvailableAt - Date.now()) / 1000));
+      setCooldown(remaining);
+    };
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [otp]);
 
   async function send() {
     setBusy(true);
@@ -144,8 +164,8 @@ function Login({ route }) {
               />
             </label>
             <div className="code-options">
-              <button type="button" disabled={busy} onClick={send}>
-                Resend
+              <button type="button" disabled={busy || cooldown > 0} onClick={send}>
+                {cooldown > 0 ? `Resend in ${cooldown}s` : "Resend"}
               </button>{" "}
               <button
                 type="button"
@@ -184,22 +204,185 @@ function Login({ route }) {
   );
 }
 
+function TeamInvitations({ disabled }) {
+  const [invites, setInvites] = useState({ sent: [], received: [] });
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [tokenInput, setTokenInput] = useState("");
+  const [status, setStatus] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    if (!services.entries.listInvitations) return;
+    try {
+      setInvites(await services.entries.listInvitations());
+    } catch {
+      // Non-blocking secondary panel
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  if (!services.entries.createInvitation) return null;
+
+  return (
+    <details className="invite-panel">
+      <summary>
+        Verified team invitations ({invites.sent.length} sent · {invites.received.length} received)
+      </summary>
+      <p>
+        Invite teammates by verified email (up to 4 total including the lead).
+        Each accepted student can belong to only one team per edition.
+      </p>
+      {!disabled && (
+        <div className="actions">
+          <input
+            type="email"
+            aria-label="Teammate email"
+            placeholder="teammate@example.org"
+            value={inviteEmail}
+            onChange={(e) => setInviteEmail(e.target.value)}
+          />
+          <button
+            type="button"
+            disabled={busy || !inviteEmail.trim()}
+            onClick={async () => {
+              setBusy(true);
+              setError("");
+              setStatus("");
+              try {
+                const created = await services.entries.createInvitation(inviteEmail);
+                setInviteEmail("");
+                setStatus(
+                  created.demoToken
+                    ? `Invite created (demo token: ${created.demoToken})`
+                    : `Invitation sent to ${created.invitedEmail}.`,
+                );
+                await load();
+              } catch (err) {
+                setError(toServiceError(err, "Could not create invitation.").message);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Send invite
+          </button>
+        </div>
+      )}
+      {invites.sent.length > 0 && (
+        <ul>
+          {invites.sent.map((i) => (
+            <li key={i.id}>
+              {i.invitedEmail} · <strong>{i.status}</strong>
+              {i.demoToken && i.status === "pending" ? ` (${i.demoToken})` : ""}
+              {i.status === "pending" && !disabled && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    try {
+                      await services.entries.revokeInvitation(i.id);
+                      await load();
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  Revoke
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {invites.received.some((i) => i.status === "pending") && (
+        <div className="actions">
+          <input
+            type="text"
+            aria-label="Invitation token"
+            placeholder="Paste invitation token"
+            value={tokenInput}
+            onChange={(e) => setTokenInput(e.target.value)}
+          />
+          <button
+            type="button"
+            disabled={busy || !tokenInput.trim()}
+            onClick={async () => {
+              setBusy(true);
+              setError("");
+              try {
+                await services.entries.respondInvitation(tokenInput, true);
+                setTokenInput("");
+                setStatus("Invitation accepted.");
+                await load();
+              } catch (err) {
+                setError(toServiceError(err, "Could not accept invitation.").message);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Accept
+          </button>
+          <button
+            type="button"
+            disabled={busy || !tokenInput.trim()}
+            onClick={async () => {
+              setBusy(true);
+              setError("");
+              try {
+                await services.entries.respondInvitation(tokenInput, false);
+                setTokenInput("");
+                setStatus("Invitation declined.");
+                await load();
+              } catch (err) {
+                setError(toServiceError(err, "Could not decline invitation.").message);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Decline
+          </button>
+        </div>
+      )}
+      {status && <p role="status">{status}</p>}
+      {error && <p role="alert">{error}</p>}
+    </details>
+  );
+}
+
 function Student({ session }) {
   const user = session.email;
   const [d, setD] = useState(null);
+  const [compSettings, setCompSettings] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [step, go] = useState(0);
   const [msg, say] = useState("");
   const [actionError, setActionError] = useState("");
+  const [conflict, setConflict] = useState(false);
+  const [dirty, setDirty] = useState(false);
   const [busy, wait] = useState(false);
+  const [submitKey, setSubmitKey] = useState(() => crypto.randomUUID());
 
   const loadEntry = useCallback(async () => {
     setLoading(true);
     setLoadError("");
+    setConflict(false);
+    setActionError("");
     try {
-      const existing = await services.entries.getMyEntry();
+      const [existing, cfg] = await Promise.all([
+        services.entries.getMyEntry(),
+        services.settings.getSettings().catch(() => null),
+      ]);
       setD(existing || createEmptyEntry(user));
+      setCompSettings(cfg);
+      setDirty(false);
     } catch (err) {
       setLoadError(toServiceError(err, "Could not load your entry.").message);
     } finally {
@@ -211,24 +394,66 @@ function Student({ session }) {
     loadEntry();
   }, [loadEntry]);
 
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
   function edit(k, v) {
     setD((old) => ({ ...old, [k]: v }));
+    setDirty(true);
     say("");
     setActionError("");
+    setConflict(false);
+    setSubmitKey(crypto.randomUUID());
   }
 
   async function persist(next = d) {
     wait(true);
     say("");
     setActionError("");
+    setConflict(false);
     try {
-      const saved = await services.entries.saveDraft(next);
+      const saved = await services.entries.saveDraft({
+        ...next,
+        expectedVersion: next.version ?? 0,
+      });
       setD(saved);
-      say("Saved on this device.");
+      setDirty(false);
+      say(services.mode === "demo" ? "Saved on this device." : "Draft saved.");
       return true;
     } catch (err) {
-      setActionError(toServiceError(err, "Could not save draft.").message);
+      const serviceErr = toServiceError(err, "Could not save draft.");
+      if (
+        serviceErr.code === "VERSION_CONFLICT" ||
+        serviceErr.code === "ENTRY_LOCKED"
+      ) {
+        setConflict(true);
+      }
+      setActionError(serviceErr.message);
       return false;
+    } finally {
+      wait(false);
+    }
+  }
+
+  async function handleAttendance(action) {
+    wait(true);
+    setActionError("");
+    try {
+      const updated = services.entries.respondAttendance
+        ? await services.entries.respondAttendance(action)
+        : await services.entries.confirmAttendance();
+      setD(updated);
+    } catch (err) {
+      setActionError(
+        toServiceError(err, "Could not update attendance response.").message,
+      );
     } finally {
       wait(false);
     }
@@ -255,6 +480,15 @@ function Student({ session }) {
       </label>
     );
   }
+
+  const submittedIST = formatSubmittedIST(d?.submitted);
+  const lastSavedIST = formatSubmittedIST(d?.updatedAt);
+  const windowLabel = compSettings?.effectiveStatus === "closed"
+    ? "Submissions closed"
+    : compSettings?.effectiveStatus === "not_open"
+      ? "Not open yet"
+      : "Accepting entries";
+
   return (
     <div className="entry-layout student-layout">
       <EntryArtwork
@@ -263,10 +497,11 @@ function Student({ session }) {
       />
       <div className="entry-form student-form">
         <div className="spread account-line">
-          <span>{user}</span>{" "}
+          <span>{user}</span>
           <button
             disabled={busy}
             onClick={async () => {
+              if (dirty && !confirm("You have unsaved changes. Sign out anyway?")) return;
               wait(true);
               try {
                 await services.auth.signOut();
@@ -283,6 +518,14 @@ function Student({ session }) {
             Sign out
           </button>
         </div>
+        {compSettings && (
+          <p className="window-meta">
+            <strong>{windowLabel}</strong>
+            {compSettings.opensAt && compSettings.closesAt
+              ? ` · ${formatSubmittedIST(compSettings.opensAt)} to ${formatSubmittedIST(compSettings.closesAt)}`
+              : ""}
+          </p>
+        )}
         {loading ? (
           <p role="status">Loading your entry...</p>
         ) : loadError ? (
@@ -295,31 +538,47 @@ function Student({ session }) {
         ) : d.status !== "Draft" ? (
           <>
             <h2 className="entry-result">{d.status}</h2>
+            {submittedIST && (
+              <p className="note">
+                Receipt ID <strong>{d.id}</strong> · Submitted {submittedIST}
+              </p>
+            )}
+            {(d.stallCode || d.pitchSlot || d.prizeRank) && (
+              <p className="note">
+                {d.stallCode ? `Stall ${d.stallCode}` : ""}
+                {d.stallCode && d.pitchSlot ? " · " : ""}
+                {d.pitchSlot ? `Pitch slot ${d.pitchSlot}` : ""}
+                {d.prizeRank ? ` · Prize #${d.prizeRank} (${PRIZE_AMOUNTS[d.prizeRank] || ""})` : ""}
+              </p>
+            )}
             <Summary entry={d} />
             {d.status === "Shortlisted" && (
-              <button
-                disabled={busy}
-                onClick={async () => {
-                  wait(true);
-                  setActionError("");
-                  try {
-                    const updated = await services.entries.confirmAttendance();
-                    setD(updated);
-                  } catch (err) {
-                    setActionError(
-                      toServiceError(err, "Could not confirm attendance.")
-                        .message,
-                    );
-                  } finally {
-                    wait(false);
-                  }
-                }}
-              >
-                Confirm attendance in Gurgaon
-              </button>
+              <div className="actions">
+                <button
+                  className="btn"
+                  disabled={busy}
+                  onClick={() => handleAttendance("confirm")}
+                >
+                  Confirm attendance in Gurgaon
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    if (confirm("Decline your finalist place in Gurgaon?")) {
+                      handleAttendance("decline");
+                    }
+                  }}
+                >
+                  Decline place
+                </button>
+              </div>
             )}
             {d.status === "Submitted" && (
               <p>Your entry is locked. Check back here for the shortlist.</p>
+            )}
+            {d.status === "Attendance declined" && (
+              <p>You declined this finalist place. Contact organisers if this was an error.</p>
             )}
             {actionError && <p role="alert">{actionError}</p>}
           </>
@@ -330,6 +589,7 @@ function Student({ session }) {
             onSubmit={async (e) => {
               e.preventDefault();
               setActionError("");
+              setConflict(false);
               if (
                 step === 0 &&
                 d.members?.split(",").filter((x) => x.trim()).length > 3
@@ -343,16 +603,30 @@ function Student({ session }) {
                 wait(true);
                 say("");
                 try {
-                  const submitted = await services.entries.submitEntry(d);
+                  const submitted = await services.entries.submitEntry({
+                    ...d,
+                    expectedVersion: d.version ?? 0,
+                    idempotencyKey: submitKey,
+                    termsAccepted: true,
+                    termsVersion: "2027-v1",
+                    guardianConsent: true,
+                  });
                   setD(submitted);
+                  setDirty(false);
                   say("Submitted.");
                 } catch (err) {
-                  const message = toServiceError(
+                  const serviceErr = toServiceError(
                     err,
                     "Could not submit your entry.",
-                  ).message;
-                  say(message);
-                  setActionError(message);
+                  );
+                  if (
+                    serviceErr.code === "VERSION_CONFLICT" ||
+                    serviceErr.code === "ENTRY_LOCKED"
+                  ) {
+                    setConflict(true);
+                  }
+                  say(serviceErr.message);
+                  setActionError(serviceErr.message);
                 } finally {
                   wait(false);
                 }
@@ -366,32 +640,43 @@ function Student({ session }) {
               }
             }}
           >
-            <EntryProgress step={step} />{" "}
+            <EntryProgress step={step} />
             <h2>{["Your team", "Your idea", "Review entry"][step]}</h2>
+            {lastSavedIST && (
+              <small>Last saved {lastSavedIST}{dirty ? " · Unsaved changes" : ""}</small>
+            )}
             {step === 0 ? (
-              <div className="team-fields">
-                {" "}
-                {field("team", "Team name")}
-                {field("lead", "Team lead name")}
-                <label>
-                  Category
-                  <select
-                    value={d.category}
-                    onChange={(e) => edit("category", e.target.value)}
-                  >
-                    <option>School</option>
-                    <option>College</option>
-                  </select>
-                </label>
-                {field("city", "City")}
-                {field("institution", "Institution")}
-                {field(
-                  "members",
-                  "Other members · optional, up to 3 names separated by commas",
-                  "text",
-                  false,
+              <>
+                <div className="team-fields">
+                  {field("team", "Team name")}
+                  {field("lead", "Team lead name")}
+                  <label>
+                    Category
+                    <select
+                      value={d.category}
+                      onChange={(e) => edit("category", e.target.value)}
+                    >
+                      <option>School</option>
+                      <option>College</option>
+                    </select>
+                  </label>
+                  {field("city", "City")}
+                  {field("institution", "Institution")}
+                  {field(
+                    "members",
+                    "Other members · optional, up to 3 names separated by commas",
+                    "text",
+                    false,
+                  )}
+                </div>
+                {d.unresolvedMembersCount > 0 && services.mode === "live" && (
+                  <p className="note">
+                    {d.unresolvedMembersCount} listed teammate(s) are not yet
+                    verified via email invitation.
+                  </p>
                 )}
-              </div>
+                <TeamInvitations disabled={false} />
+              </>
             ) : step === 1 ? (
               <>
                 {field("title", "Project title")}
@@ -402,15 +687,16 @@ function Student({ session }) {
                   Presentation · PDF or PPTX up to 20 MB
                   <input
                     type="file"
-                    disabled={busy}
                     accept=".pdf,.pptx"
+                    disabled={busy}
                     onChange={async (e) => {
                       const file = e.target.files[0];
                       e.target.value = "";
                       if (!file) return;
                       setActionError("");
+                      setConflict(false);
                       try {
-                        services.decks.validateFile(file);
+                        services.decks.validateFile(file, compSettings?.maxDeckBytes);
                       } catch (err) {
                         return say(
                           toServiceError(
@@ -420,21 +706,29 @@ function Student({ session }) {
                         );
                       }
                       wait(true);
+                      say("Uploading presentation...");
                       try {
-                        const uploaded = await services.decks.uploadDeck(file);
+                        const uploaded = await services.decks.uploadDeck(
+                          file,
+                          (statusText) => {
+                            say(statusText);
+                          },
+                        );
                         setD((old) => ({
                           ...old,
                           fileId: uploaded.fileId,
                           file: uploaded.fileName,
                         }));
+                        setDirty(true);
+                        setSubmitKey(crypto.randomUUID());
                         say("Deck ready. Save your draft or continue.");
                       } catch (err) {
-                        say(
-                          toServiceError(
-                            err,
-                            "Could not store the file. Check browser storage.",
-                          ).message,
-                        );
+                        const message = toServiceError(
+                          err,
+                          "Could not upload the file. Your previous deck was kept.",
+                        ).message;
+                        say("");
+                        setActionError(message);
                       } finally {
                         wait(false);
                       }
@@ -457,7 +751,14 @@ function Student({ session }) {
               </>
             )}
             {actionError && actionError !== msg && (
-              <p role="alert">{actionError}</p>
+              <div role="alert" className="note">
+                <p>{actionError}</p>
+                {conflict && (
+                  <button type="button" disabled={busy} onClick={loadEntry}>
+                    Reload latest draft
+                  </button>
+                )}
+              </div>
             )}
             <div className="actions">
               {step > 0 && (
@@ -568,143 +869,121 @@ export function Contact() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  if (services.configError) {
+    return (
+      <section className="panel info-page">
+        <h2>Contact us</h2>
+        <ConfigBlocked />
+      </section>
+    );
+  }
+
   return (
     <section className="panel entry-page info-page">
       <div className="entry-layout">
-        <EntryArtwork mode="contact">
-          <PaperPlane sent={sent} />
-        </EntryArtwork>
-        <div className="entry-form contact-form">
+        <EntryArtwork mode="signin" />
+        <form
+          className="entry-form contact-form"
+          aria-busy={busy}
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const form = e.target;
+            const payload = Object.fromEntries(new FormData(form));
+            setBusy(true);
+            setSent(false);
+            setError("");
+            try {
+              const ack = await services.enquiries.submitEnquiry({
+                email: String(payload.email || ""),
+                message: String(payload.message || ""),
+              });
+              if (ack?.ok) {
+                form.reset();
+                setSent(true);
+              }
+            } catch (err) {
+              setError(
+                toServiceError(err, "Could not save your enquiry. Try again.")
+                  .message,
+              );
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
           <div className="entry-heading">
-            <small>Syntaxia · Organisers</small>
+            <small>Support</small>
             <h2>Contact us</h2>
-            <p>
-              Have a question about registration, your pitch deck or the finale?
-              Ask the organising team.
-            </p>
+            <p>Questions about eligibility, teams, decks or judging? Send a message.</p>
           </div>
-          {services.configError ? (
-            <ConfigBlocked />
-          ) : (
-            <>
-              <DemoNotice />
-              <form
-                aria-busy={busy}
-                onInput={() => {
-                  setSent(false);
-                  setError("");
-                }}
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  const form = e.target;
-                  const payload = Object.fromEntries(new FormData(form));
-                  setBusy(true);
-                  setSent(false);
-                  setError("");
-                  try {
-                    await services.enquiries.submitEnquiry({
-                      email: String(payload.email || ""),
-                      message: String(payload.message || ""),
-                    });
-                    form.reset();
-                    setSent(true);
-                  } catch (err) {
-                    setError(
-                      toServiceError(
-                        err,
-                        "Could not save your enquiry. Try again.",
-                      ).message,
-                    );
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              >
-                <label>
-                  Email
-                  <input
-                    type="email"
-                    name="email"
-                    autoComplete="email"
-                    placeholder="name@example.com"
-                    readOnly={busy}
-                    required
-                  />
-                </label>
-                <label>
-                  Message
-                  <textarea
-                    name="message"
-                    rows="5"
-                    placeholder="What would you like to know?"
-                    readOnly={busy}
-                    required
-                  />
-                </label>
-                <button className="btn" disabled={busy}>
-                  {busy
-                    ? "Please wait…"
-                    : services.mode === "demo"
-                      ? "Save to demo inbox"
-                      : "Send message"}
-                </button>
-                {error && <p role="alert">{error}</p>}
-                {sent && (
-                  <p className="contact-success" role="status">
-                    {services.mode === "demo"
-                      ? "Saved locally. No message was sent."
-                      : "Message sent to the organisers."}
-                  </p>
-                )}
-              </form>
-              <p className="info-links">
-                <a href="#faqs">Browse FAQs ↗</a>
-                <a href="#terms">Terms &amp; conditions ↗</a>
-              </p>
-            </>
+          <label>
+            Email
+            <input type="email" name="email" required />
+          </label>
+          <label>
+            Message
+            <textarea name="message" required />
+          </label>
+          <button className="btn" disabled={busy}>
+            {services.mode === "demo" ? "Save to demo inbox" : "Send message"}
+          </button>
+          {error && <p role="alert">{error}</p>}
+          {sent && (
+            <p className="contact-success" role="status">
+              {services.mode === "demo"
+                ? "Saved locally. No message was sent."
+                : "Message sent to the organisers."}
+            </p>
           )}
-        </div>
+          <div className="info-links">
+            <a href="#terms">Terms & conditions ↗</a>
+            <a href="#home">Back home</a>
+          </div>
+          <DemoNotice />
+        </form>
       </div>
     </section>
   );
 }
-const rules = [
+
+const sampleRules = [
   [
-    "Teams and permissions",
+    "01",
+    "Eligibility & teams",
     "One original entry per team of one to four school or college students in India. Obtain permission from your guardian if under 18 and from each contributor before including their work.",
   ],
   [
-    "Ownership and privacy",
+    "02",
+    "Ownership & privacy",
     "Only share work you have permission to present. Leave personal and confidential information out of decks. Teams keep ownership and permit organisers to review the entry for judging.",
   ],
   [
-    "Submission and judging",
+    "03",
+    "Submissions & judging",
     "Submit before the published deadline. Final entries are locked. The jury reviews clarity, originality, feasibility and impact. Shortlisted teams must confirm attendance in Gurgaon.",
   ],
   [
-    "Dates and demo data",
+    "04",
+    "Preview notice",
     "All dates and profiles are illustrative. Clear site data to remove local demo entries and files.",
   ],
 ];
+
 export function Terms() {
   return (
     <section className="panel entry-page info-page">
       <div className="entry-layout terms-layout">
-        <EntryArtwork mode="terms">
-          <RuleSheet />
-        </EntryArtwork>
+        <EntryArtwork mode="complete" />
         <div className="entry-form terms-copy">
           <div className="entry-heading">
             <small>Sample competition rules</small>
-            <h2>Terms &amp; conditions</h2>
+            <h2>Terms & conditions</h2>
+            <p>Read these guidelines before submitting your entry.</p>
           </div>
-          <DemoNotice />
           <ol>
-            {rules.map(([title, body], i) => (
-              <li key={title} style={{ animationDelay: 0.09 * i + "s" }}>
-                <span aria-hidden="true" className="index">
-                  0{i + 1}
-                </span>
+            {sampleRules.map(([index, title, body]) => (
+              <li key={index}>
+                <span className="index">{index}</span>
                 <div>
                   <h3>{title}</h3>
                   <p>{body}</p>
@@ -713,10 +992,12 @@ export function Terms() {
             ))}
           </ol>
           <div className="info-links">
-            <a className="btn" href="#contact">
-              Contact the organisers ↗
+            <a href="#contact">Contact the organisers ↗</a>
+            <a className="btn" href="#register">
+              Register your team
             </a>
           </div>
+          <DemoNotice />
         </div>
       </div>
     </section>

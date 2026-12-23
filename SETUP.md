@@ -1,6 +1,6 @@
 # Syntaxia — Infrastructure & Deployment Setup Guide
 
-This guide configures an isolated production stack for **Syntaxia** across **Supabase**, **Resend**, **Render**, and **Vercel** without modifying unrelated projects or domains.
+This guide configures the **Syntaxia** production stack across **Supabase**, **Resend**, **Google Cloud Run**, and **Vercel** without modifying unrelated projects or domains.
 
 ---
 
@@ -8,22 +8,27 @@ This guide configures an isolated production stack for **Syntaxia** across **Sup
 
 1. Sign in to Resend and add/verify a dedicated sending domain or subdomain for Syntaxia (for example `notifications.yourdomain.com`) with the required SPF, DKIM, and DMARC DNS records. Do not modify existing unrelated Resend domains.
 2. Create a **dedicated API key** scoped only to Syntaxia (with sending access for that domain):
-   - Save this key for Render (`RESEND_API_KEY`) and for Supabase custom SMTP password.
+   - Save this key for Cloud Run (`RESEND_API_KEY`) and for Supabase custom SMTP password.
 3. Choose a verified sender address (for example `Syntaxia <noreply@notifications.yourdomain.com>`).
 
 ---
 
-## 2. Supabase (Isolated Project, Schema, OTP Auth & Private Storage)
+## 2. Supabase (Project `hehwlmtkqwcffevsjoyt`, `eu-west-1`)
 
-1. **Create a new isolated Supabase project** named `syntaxia-prod` (or `syntaxia-staging`) in the Mumbai (`ap-south-1`) region. Do not touch existing Supabase projects.
-2. **Apply database migrations** in order via the Supabase SQL Editor or Supabase CLI (`supabase db push` / `supabase migration up`):
-   - `supabase/migrations/202612220001_initial_schema.sql`
-   - `supabase/migrations/202612220002_rls_and_storage.sql`
-   - `supabase/migrations/202612220003_functions_and_seed.sql`
+1. Use the existing dedicated **Syntaxia** Supabase project (`hehwlmtkqwcffevsjoyt`, region `eu-west-1`). Do not reset the database, replay applied migrations, or touch unrelated projects.
+2. **Migration status**:
+   - Already applied on the hosted project:
+     - `supabase/migrations/20261222155355_initial_schema.sql`
+     - `supabase/migrations/20261222155439_rls_and_storage.sql`
+     - `supabase/migrations/20261222155511_functions_and_seed.sql`
+     - `supabase/migrations/20261223035002_step7_reliable_submissions.sql`
+   - Pending review / application (Step 8 forward migration — **unapplied on hosted Supabase**):
+     - `supabase/migrations/20261223093000_step8_judging_and_safeguards.sql`
 3. Verify that:
-   - Row-Level Security (RLS) is enabled on all 12 tables under `public`.
-   - The private Storage bucket `decks` exists (`public = false`, 20 MB limit).
+   - Row-Level Security (RLS) is enabled on all public tables (`competitions`, `profiles`, `teams`, `team_members`, `decks`, `deck_uploads`, `entries`, `assignments`, `reviews`, `decisions`, `enquiries`, `audit_logs`, `notification_jobs`).
+   - The private Storage bucket `decks` exists (`public = false`, 20 MiB limit).
    - `public.competitions` contains the `syntaxia-2027` row.
+   - Note: `decks.scan_result` remains `'pending'` until a malware scanning worker is connected (Step 7 verifies file size and PDF/PPTX structure only).
 4. **Configure Supabase Auth → Custom SMTP (Resend)**:
    - Enable **Custom SMTP**.
    - **Host**: `smtp.resend.com`
@@ -43,33 +48,31 @@ This guide configures an isolated production stack for **Syntaxia** across **Sup
      - Enable Email OTP / Confirm email.
      - Keep OTP expiry at `300` seconds (5 minutes) and enforce rate limits / resend cooldown (`60` seconds).
    - In **Authentication → URL Configuration**:
-     - Set **Site URL** to your Vercel URL (e.g. `https://syntaxia.vercel.app`).
-     - Add local and preview URLs to **Redirect URLs** if needed.
+     - Set **Site URL** to your Vercel URL (e.g. `https://syntaxia1.vercel.app`).
+     - Add local (`http://localhost:5173`) and preview URLs to **Redirect URLs** if needed.
 6. **Copy Project Keys** (Settings → API):
    - `Project URL` → `SUPABASE_URL` / `VITE_SUPABASE_URL`
    - `Publishable` / `anon` key → `SUPABASE_PUBLISHABLE_KEY` / `VITE_SUPABASE_PUBLISHABLE_KEY`
-   - `Service Role` / `secret` key → `SUPABASE_SERVICE_ROLE_KEY` (**Render backend only; never put in Vercel or `VITE_*`**)
+   - `Service Role` / `secret` key → `SUPABASE_SERVICE_ROLE_KEY` (**Cloud Run backend only; never put in Vercel or `VITE_*`**)
 
 ---
 
-## 3. Render (Node.js / Express / TypeScript API)
+## 3. Google Cloud Run (Node.js / Express / TypeScript API)
 
-Deploy the backend from the `server/` directory **before** switching Vercel to live mode.
+Deploy the stateless backend from the `server/` directory **before** switching Vercel to live mode.
 
-1. Create a new **Web Service** on Render connected to this repository:
-   - **Root Directory**: `server`
-   - **Build Command**: `npm ci && npm run build`
-   - **Start Command**: `npm start`
-2. Configure **Environment Variables** in Render (see `server/.env.example`):
+1. Build and deploy `server/` to **Cloud Run** (for example via `gcloud run deploy syntaxia-api --source server --region asia-south1 --allow-unauthenticated` or a `Dockerfile` running `npm ci && npm run build` and `npm start`):
+   - Cloud Run injects `PORT` automatically (Express listens on `process.env.PORT || 4000`).
+   - Do not store uploaded decks on Cloud Run's local filesystem; uploads stream directly from the browser to Supabase Storage via signed URLs.
+2. Configure **Runtime Environment Variables / Secrets** on Cloud Run (see `server/.env.example`):
    - `SUPABASE_URL`
    - `SUPABASE_PUBLISHABLE_KEY`
-   - `SUPABASE_SERVICE_ROLE_KEY` (server-only)
-   - `ALLOWED_ORIGINS` (set initially to `http://localhost:5173`, then add your Vercel domain `https://your-app.vercel.app` once deployed)
-   - `RESEND_API_KEY`
+   - `SUPABASE_SERVICE_ROLE_KEY` (server-only secret via Secret Manager)
+   - `ALLOWED_ORIGINS` (include `https://syntaxia1.vercel.app` and `http://localhost:5173` for local dev)
+   - `RESEND_API_KEY` (server-only secret via Secret Manager)
    - `EMAIL_FROM`
    - `COMPETITION_ID=syntaxia-2027`
-   - Note: Render injects `PORT` automatically.
-3. Verify deployment by requesting `GET https://<your-render-service>.onrender.com/health` (must return `{"ok":true,"service":"syntaxia-api",...}`).
+3. Verify deployment by requesting `GET https://<your-cloud-run-service-url>/health` (must return `{"ok":true,"service":"syntaxia-api",...}`).
 
 ---
 
@@ -83,10 +86,10 @@ Deploy the backend from the `server/` directory **before** switching Vercel to l
 2. Configure **Environment Variables** in Vercel (see `.env.example`):
    - `VITE_APP_MODE=live`
    - `VITE_DISABLE_DEMO=true`
-   - `VITE_SUPABASE_URL=<your-syntaxia-supabase-url>`
+   - `VITE_SUPABASE_URL=https://hehwlmtkqwcffevsjoyt.supabase.co`
    - `VITE_SUPABASE_PUBLISHABLE_KEY=<your-syntaxia-publishable-key>`
-   - `VITE_API_BASE_URL=<your-render-service-url>`
-3. Deploy Vercel, then copy the deployed `https://...vercel.app` origin into Render's `ALLOWED_ORIGINS` environment variable and redeploy/restart Render.
+   - `VITE_API_BASE_URL=<your-cloud-run-service-url>`
+3. Deploy Vercel, then confirm its exact `https://...vercel.app` origin is listed in Cloud Run's `ALLOWED_ORIGINS` environment variable.
 
 ---
 
@@ -109,14 +112,18 @@ Registration via `#register` or `#signin` always assigns the `student` role and 
 
 ---
 
-## 6. Verification Checklist (Step 6)
+## 6. Verification Checklist (Steps 6–8)
 
+- [x] Applied Step 7 through Supabase MCP and verified grants and RLS.
+- [ ] Review and apply `supabase/migrations/20261223093000_step8_judging_and_safeguards.sql` (do not apply until tested against a local/disposable database).
+- [ ] Run Step 8 live integration checks (`RUN_LIVE_DB_TESTS=1`) against a disposable local Supabase stack (`supabase start`).
 - [ ] Request OTP from `#register` / `#signin` with an external test inbox and verify delivery via Resend SMTP (6-digit numeric code, no code shown on screen).
 - [ ] Reload the page while signed in to verify session restoration; sign out and verify `#student` / `#admin` are inaccessible.
-- [ ] Confirm `GET /me` returns `401` without a bearer token.
-- [ ] Sign in as a `student` and verify `#admin` shows `Access restricted` and `GET /api/review/entries` returns `403`.
-- [ ] Sign in as an unassigned `juror` vs assigned `juror` vs `organiser` and verify scoped entry/review access.
+- [ ] Confirm `GET /me` returns `401` without a bearer token and `403` for a student on `/api/review/entries`.
+- [ ] Test live PDF/PPTX upload, replacement failure recovery, stale-tab conflict reload, and idempotent submission receipt in IST.
+- [ ] Verify Step 8 organiser tabs (`Rankings & Publish`, `Finalists`, `Teams`, `Settings`), CSV exports, PDF preview, and verified team invitations.
 - [ ] Run local test suites:
-  - `npm.cmd test` (demo smoke test)
   - `npm.cmd --prefix server run build`
   - `npm.cmd --prefix server test`
+  - `node --test tests/services.test.mjs`
+  - `npm.cmd test`

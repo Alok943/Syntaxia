@@ -116,3 +116,9 @@ begin
   return v_entry;
 end;
 $$;
+
+revoke execute on function public.handle_new_user() from public, anon, authenticated;
+alter function public.handle_new_user() set schema syntaxia_private;
+revoke execute on function public.publish_entry_decision(uuid,text,uuid) from public, anon, authenticated;
+grant execute on function public.publish_entry_decision(uuid,text,uuid) to service_role;
+

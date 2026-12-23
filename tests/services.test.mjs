@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { createServices, stripPrivateReviewData } from "../src/services/index.js";
+import { createDemoServices } from "../src/services/demoAdapter.js";
+import {
+  createServices,
+  formatSubmittedIST,
+  stripPrivateReviewData,
+} from "../src/services/index.js";
 
 describe("Frontend service factory and security boundaries", () => {
   it("uses demo mode only when demo is not disabled and live config is absent", () => {
@@ -51,5 +56,86 @@ describe("Frontend service factory and security boundaries", () => {
     assert.equal("review" in stripped, false);
     assert.equal("score" in stripped, false);
     assert.equal(stripped.id, "SX-12345678");
+  });
+
+  it("formats submission timestamps in IST (Asia/Kolkata)", () => {
+    const ist = formatSubmittedIST("2027-01-15T12:00:00.000Z");
+    assert.match(ist, /15 Jan 2027/);
+    assert.match(ist, /5:30\s*pm\s+IST/i);
+    assert.equal(formatSubmittedIST(null), "");
+  });
+
+  it("supports optimistic version conflict detection and idempotent submission in demo adapter", async () => {
+    const store = new Map();
+    const prevStorage = globalThis.localStorage;
+    globalThis.localStorage = {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: (k) => store.delete(k),
+      clear: () => store.clear(),
+      key: () => null,
+      get length() {
+        return store.size;
+      },
+    };
+    try {
+      const demo = createDemoServices();
+      const otp = await demo.auth.requestOtp("demo@example.org");
+      await demo.auth.verifyOtp("demo@example.org", otp.demoPin);
+
+      const d1 = await demo.entries.saveDraft({
+        team: "T1",
+        expectedVersion: 0,
+      });
+      assert.equal(d1.version, 1);
+
+      await assert.rejects(
+        () => demo.entries.saveDraft({ team: "Stale", expectedVersion: 0 }),
+        (err) => err.code === "VERSION_CONFLICT",
+      );
+
+      const s1 = await demo.entries.submitEntry({
+        ...d1,
+        expectedVersion: 1,
+        idempotencyKey: "key-1",
+        fileId: "f1",
+        file: "deck.pdf",
+      });
+      const s2 = await demo.entries.submitEntry({
+        ...d1,
+        expectedVersion: 1,
+        idempotencyKey: "key-1",
+        fileId: "f1",
+        file: "deck.pdf",
+      });
+      assert.equal(s1.id, s2.id);
+      assert.equal(s1.submitted, s2.submitted);
+
+      const ack = await demo.enquiries.submitEnquiry({
+        email: "demo@example.org",
+        message: "Hello",
+      });
+      assert.equal(ack.ok, true);
+      assert.equal("message" in ack, false);
+    } finally {
+      globalThis.localStorage = prevStorage;
+    }
+  });
+});
+
+
+describe("Step 8 frontend CSV and IST helpers", () => {
+  it("neutralises formulas in client CSV export helper", async () => {
+    const { buildCsv } = await import("../src/services/csv.js");
+    const csv = buildCsv(["Team"], [["  =1+1"], ['Alpha, "Beta"']]);
+    assert.match(csv, /'  =1\+1/);
+    assert.match(csv, /"Alpha, ""Beta"""/);
+  });
+
+  it("round-trips IST datetime inputs", async () => {
+    const { isoToIstInput, istInputToIso } = await import("../src/services/index.js");
+    const input = isoToIstInput("2027-01-15T12:00:00.000Z");
+    assert.equal(input, "2027-01-15T17:30");
+    assert.equal(istInputToIso(input), "2027-01-15T12:00:00.000Z");
   });
 });

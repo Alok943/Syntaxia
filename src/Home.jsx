@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useLayoutEffect } from "react";
 import { faq, timeline } from "./programme";
 import { ChallengeArt } from "./ChallengeArt";
 import { Jury } from "./Jury";
+import { formatSubmittedIST, services } from "./services";
 
 const clamp = (x) => Math.max(0, Math.min(1, x));
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -315,10 +316,18 @@ function Challenge({ quiet }) {
   );
 }
 
-function Timeline({ quiet }) {
+function Timeline({ quiet, settings }) {
   const ref = useRef(null),
     manual = useRef(false);
   const [active, setActive] = useState(0);
+  const items = timeline.map((row, idx) => {
+    if (idx === 0 && settings?.opensAt && settings?.closesAt) {
+      const openLabel = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short" }).format(new Date(settings.opensAt));
+      const closeLabel = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short" }).format(new Date(settings.closesAt));
+      return [`${openLabel} – ${closeLabel}`, row[1], row[2]];
+    }
+    return row;
+  });
   useEffect(() => {
     if (quiet) return;
     function draw() {
@@ -338,10 +347,16 @@ function Timeline({ quiet }) {
     <section id="timeline" ref={ref} className="dark">
       <div className="spread">
         <Title number="02">Timeline</Title>
-        <small>Provisional dates · 2027 · IST</small>
+        <small>
+          {settings?.effectiveStatus === "closed"
+            ? "Submissions closed · IST"
+            : settings?.opensAt
+              ? `Live dates · ${formatSubmittedIST(settings.opensAt)}`
+              : "Provisional dates · 2027 · IST"}
+        </small>
       </div>
       <div className="dates">
-        {timeline.map(([date, title], i) => (
+        {items.map(([date, title], i) => (
           <button
             key={title}
             className={i < active ? "past" : ""}
@@ -357,12 +372,12 @@ function Timeline({ quiet }) {
           </button>
         ))}
       </div>
-      <p key={active}>{timeline[active][2]}</p>
+      <p key={active}>{items[active][2]}</p>
     </section>
   );
 }
 
-function Prizes({ quiet }) {
+function Prizes({ quiet, winners }) {
   const ref = useRef(null),
     [show, setShow] = useState(false),
     [fraction, setFraction] = useState(1);
@@ -414,6 +429,21 @@ function Prizes({ quiet }) {
           </div>
         ))}
       </div>
+      {winners?.released && winners.winners?.length > 0 && (
+        <div className="public-winners" aria-label="Released competition winners">
+          <h3>Official winners</h3>
+          <div className="grid">
+            {winners.winners.map((w) => (
+              <article key={w.rank}>
+                <small>#{w.rank} · {w.prize} · {w.category}</small>
+                <h3>{w.team}</h3>
+                <p>{w.title}</p>
+                <p>{[w.institution, w.city].filter(Boolean).join(" · ")}</p>
+              </article>
+            ))}
+          </div>
+        </div>
+      )}
     </section>
   );
 }
@@ -476,7 +506,14 @@ function Closing({ quiet }) {
 }
 export default function Home() {
   const [quiet, setQuiet] = useState(reducedMotion.matches);
+  const [settings, setSettings] = useState(null);
+  const [winners, setWinners] = useState(null);
   useEffect(() => {
+    let active = true;
+    if (services.mode === "live") {
+      services.settings.getSettings().then((s) => active && setSettings(s)).catch(() => {});
+      services.entries.getPublicWinners?.().then((w) => active && setWinners(w)).catch(() => {});
+    }
     const sync = () => setQuiet(reducedMotion.matches);
     function progress() {
       document.documentElement.style.setProperty(
@@ -491,6 +528,7 @@ export default function Home() {
     window.addEventListener("scroll", progress, { passive: true });
     progress();
     return () => {
+      active = false;
       reducedMotion.removeEventListener("change", sync);
       window.removeEventListener("scroll", progress);
     };
@@ -499,8 +537,8 @@ export default function Home() {
     <div id="home" className={quiet ? "landing quiet" : "landing"}>
       <Hero {...{ quiet, setQuiet }} />
       <Challenge quiet={quiet} />
-      <Timeline quiet={quiet} />
-      <Prizes quiet={quiet} />
+      <Timeline quiet={quiet} settings={settings} />
+      <Prizes quiet={quiet} winners={winners} />
       <Jury quiet={quiet}>
         <Title number="04">Meet the jury</Title>
       </Jury>

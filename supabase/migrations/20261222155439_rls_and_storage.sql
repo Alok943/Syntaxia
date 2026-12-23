@@ -1,6 +1,11 @@
+create schema if not exists syntaxia_private;
+revoke all on schema syntaxia_private from public, anon;
+grant usage on schema syntaxia_private to authenticated;
+
+
 -- Syntaxia Step 6: Role helpers, Row-Level Security policies, and Private Storage policies
 
-create or replace function public.current_user_role()
+create or replace function syntaxia_private.current_user_role()
 returns text
 language sql
 stable
@@ -10,27 +15,27 @@ as $$
   select role from public.profiles where id = auth.uid();
 $$;
 
-create or replace function public.is_organiser()
+create or replace function syntaxia_private.is_organiser()
 returns boolean
 language sql
 stable
 security definer
 set search_path = public
 as $$
-  select coalesce(public.current_user_role() = 'organiser', false);
+  select coalesce(syntaxia_private.current_user_role() = 'organiser', false);
 $$;
 
-create or replace function public.is_juror()
+create or replace function syntaxia_private.is_juror()
 returns boolean
 language sql
 stable
 security definer
 set search_path = public
 as $$
-  select coalesce(public.current_user_role() = 'juror', false);
+  select coalesce(syntaxia_private.current_user_role() = 'juror', false);
 $$;
 
-create or replace function public.is_assigned_juror(target_entry_id uuid)
+create or replace function syntaxia_private.is_assigned_juror(target_entry_id uuid)
 returns boolean
 language sql
 stable
@@ -45,7 +50,7 @@ as $$
   );
 $$;
 
-create or replace function public.is_team_lead(target_team_id uuid)
+create or replace function syntaxia_private.is_team_lead(target_team_id uuid)
 returns boolean
 language sql
 stable
@@ -61,7 +66,7 @@ as $$
 $$;
 
 -- Prevent non-privileged callers from changing profiles.role via direct SQL/PostgREST updates
-create or replace function public.guard_profile_role_change()
+create or replace function syntaxia_private.guard_profile_role_change()
 returns trigger
 language plpgsql
 security definer
@@ -82,7 +87,7 @@ $$;
 drop trigger if exists profiles_guard_role on public.profiles;
 create trigger profiles_guard_role
   before update on public.profiles
-  for each row execute function public.guard_profile_role_change();
+  for each row execute function syntaxia_private.guard_profile_role_change();
 
 -- Enable RLS on every table
 alter table public.competitions enable row level security;
@@ -105,13 +110,13 @@ create policy competitions_public_read on public.competitions
 
 create policy competitions_organiser_write on public.competitions
   for all to authenticated
-  using (public.is_organiser())
-  with check (public.is_organiser());
+  using (syntaxia_private.is_organiser())
+  with check (syntaxia_private.is_organiser());
 
 -- PROFILES
 create policy profiles_self_or_organiser_read on public.profiles
   for select to authenticated
-  using (id = auth.uid() or public.is_organiser());
+  using (id = auth.uid() or syntaxia_private.is_organiser());
 
 create policy profiles_self_update on public.profiles
   for update to authenticated
@@ -123,7 +128,7 @@ create policy teams_read_scoped on public.teams
   for select to authenticated
   using (
     lead_id = auth.uid()
-    or public.is_organiser()
+    or syntaxia_private.is_organiser()
     or exists (
       select 1
       from public.entries e
@@ -153,8 +158,8 @@ create policy teams_lead_update_while_draft on public.teams
 create policy team_members_read_scoped on public.team_members
   for select to authenticated
   using (
-    public.is_team_lead(team_id)
-    or public.is_organiser()
+    syntaxia_private.is_team_lead(team_id)
+    or syntaxia_private.is_organiser()
     or exists (
       select 1
       from public.entries e
@@ -168,20 +173,20 @@ create policy team_members_read_scoped on public.team_members
 create policy team_members_lead_write_draft on public.team_members
   for all to authenticated
   using (
-    public.is_team_lead(team_id)
+    syntaxia_private.is_team_lead(team_id)
     and not exists (
       select 1 from public.entries e
       where e.team_id = team_members.team_id and e.state <> 'Draft'
     )
   )
-  with check (public.is_team_lead(team_id));
+  with check (syntaxia_private.is_team_lead(team_id));
 
 -- DECKS
 create policy decks_read_scoped on public.decks
   for select to authenticated
   using (
     owner_id = auth.uid()
-    or public.is_organiser()
+    or syntaxia_private.is_organiser()
     or exists (
       select 1
       from public.entries e
@@ -200,76 +205,76 @@ create policy decks_owner_insert on public.decks
 create policy entries_read_scoped on public.entries
   for select to authenticated
   using (
-    public.is_team_lead(team_id)
-    or public.is_organiser()
-    or (state <> 'Draft' and public.is_assigned_juror(id))
+    syntaxia_private.is_team_lead(team_id)
+    or syntaxia_private.is_organiser()
+    or (state <> 'Draft' and syntaxia_private.is_assigned_juror(id))
   );
 
 create policy entries_lead_insert_draft on public.entries
   for insert to authenticated
   with check (
-    public.is_team_lead(team_id)
+    syntaxia_private.is_team_lead(team_id)
     and state = 'Draft'
   );
 
 create policy entries_lead_update_draft on public.entries
   for update to authenticated
   using (
-    public.is_team_lead(team_id)
+    syntaxia_private.is_team_lead(team_id)
     and state = 'Draft'
   )
   with check (
-    public.is_team_lead(team_id)
+    syntaxia_private.is_team_lead(team_id)
     and state in ('Draft', 'Submitted')
   );
 
 create policy entries_organiser_update on public.entries
   for update to authenticated
-  using (public.is_organiser())
-  with check (public.is_organiser());
+  using (syntaxia_private.is_organiser())
+  with check (syntaxia_private.is_organiser());
 
 -- ASSIGNMENTS
 create policy assignments_read_scoped on public.assignments
   for select to authenticated
-  using (juror_id = auth.uid() or public.is_organiser());
+  using (juror_id = auth.uid() or syntaxia_private.is_organiser());
 
 create policy assignments_organiser_write on public.assignments
   for all to authenticated
-  using (public.is_organiser())
-  with check (public.is_organiser());
+  using (syntaxia_private.is_organiser())
+  with check (syntaxia_private.is_organiser());
 
 -- REVIEWS (strictly excluded from student reads)
 create policy reviews_read_staff_only on public.reviews
   for select to authenticated
   using (
-    public.is_organiser()
-    or (juror_id = auth.uid() and public.is_assigned_juror(entry_id))
+    syntaxia_private.is_organiser()
+    or (juror_id = auth.uid() and syntaxia_private.is_assigned_juror(entry_id))
   );
 
 create policy reviews_insert_staff_only on public.reviews
   for insert to authenticated
   with check (
-    public.is_organiser()
-    or (juror_id = auth.uid() and public.is_assigned_juror(entry_id))
+    syntaxia_private.is_organiser()
+    or (juror_id = auth.uid() and syntaxia_private.is_assigned_juror(entry_id))
   );
 
 create policy reviews_update_staff_only on public.reviews
   for update to authenticated
   using (
-    public.is_organiser()
-    or (juror_id = auth.uid() and public.is_assigned_juror(entry_id))
+    syntaxia_private.is_organiser()
+    or (juror_id = auth.uid() and syntaxia_private.is_assigned_juror(entry_id))
   )
   with check (
-    public.is_organiser()
-    or (juror_id = auth.uid() and public.is_assigned_juror(entry_id))
+    syntaxia_private.is_organiser()
+    or (juror_id = auth.uid() and syntaxia_private.is_assigned_juror(entry_id))
   );
 
 -- DECISIONS
 create policy decisions_read_scoped on public.decisions
   for select to authenticated
   using (
-    public.is_organiser()
-    or public.is_assigned_juror(entry_id)
+    syntaxia_private.is_organiser()
+    or syntaxia_private.is_assigned_juror(entry_id)
     or exists (
       select 1
       from public.entries e
@@ -281,8 +286,8 @@ create policy decisions_read_scoped on public.decisions
 
 create policy decisions_organiser_write on public.decisions
   for all to authenticated
-  using (public.is_organiser())
-  with check (public.is_organiser());
+  using (syntaxia_private.is_organiser())
+  with check (syntaxia_private.is_organiser());
 
 -- ENQUIRIES
 create policy enquiries_public_insert on public.enquiries
@@ -291,21 +296,21 @@ create policy enquiries_public_insert on public.enquiries
 
 create policy enquiries_organiser_read_update on public.enquiries
   for select to authenticated
-  using (public.is_organiser());
+  using (syntaxia_private.is_organiser());
 
 create policy enquiries_organiser_update on public.enquiries
   for update to authenticated
-  using (public.is_organiser())
-  with check (public.is_organiser());
+  using (syntaxia_private.is_organiser())
+  with check (syntaxia_private.is_organiser());
 
 -- AUDIT LOGS & NOTIFICATION JOBS
 create policy audit_logs_organiser_read on public.audit_logs
   for select to authenticated
-  using (public.is_organiser());
+  using (syntaxia_private.is_organiser());
 
 create policy notification_jobs_organiser_read on public.notification_jobs
   for select to authenticated
-  using (public.is_organiser());
+  using (syntaxia_private.is_organiser());
 
 -- PRIVATE STORAGE BUCKET FOR DECKS
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -336,7 +341,7 @@ create policy storage_decks_read_scoped on storage.objects
     bucket_id = 'decks'
     and (
       (storage.foldername(name))[1] = auth.uid()::text
-      or public.is_organiser()
+      or syntaxia_private.is_organiser()
       or exists (
         select 1
         from public.decks d
@@ -355,6 +360,19 @@ create policy storage_decks_owner_delete on storage.objects
     bucket_id = 'decks'
     and (
       (storage.foldername(name))[1] = auth.uid()::text
-      or public.is_organiser()
+      or syntaxia_private.is_organiser()
     )
   );
+
+revoke execute on all functions in schema syntaxia_private from public, anon, authenticated;
+grant execute on function syntaxia_private.is_organiser(), syntaxia_private.is_juror(), syntaxia_private.is_assigned_juror(uuid), syntaxia_private.is_team_lead(uuid) to authenticated;
+grant select on public.competitions to anon;
+grant insert on public.enquiries to anon, authenticated;
+grant select on public.competitions, public.profiles, public.teams, public.team_members, public.decks, public.entries, public.assignments, public.reviews, public.decisions, public.enquiries, public.audit_logs, public.notification_jobs to authenticated;
+grant update (name,institution,city,education_level,guardian_consent_at,updated_at) on public.profiles to authenticated;
+grant insert, update on public.teams, public.entries, public.reviews to authenticated;
+grant insert, delete on public.team_members to authenticated;
+grant insert on public.decks to authenticated;
+grant update on public.competitions, public.enquiries to authenticated;
+grant insert, update, delete on public.assignments to authenticated;
+

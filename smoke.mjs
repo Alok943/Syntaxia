@@ -151,6 +151,20 @@ try {
   assert.equal(await p.getByLabel("Message").inputValue(), "");
   await click("Admin demo");
   await p.getByText(/Test enquiry/).waitFor();
+  // Step 8 organiser extensions: optional demo fixtures, CSV export, and management tabs
+  await click("Load sample data");
+  await p.getByText("SunLoop Energy").waitFor();
+  await Promise.all([p.waitForEvent("download"), click("Export CSV")]);
+  await p.getByRole("tab", { name: "Rankings & Publish" }).click();
+  await p.getByRole("heading", { name: /Rankings & publication preview/ }).waitFor();
+  await p.getByRole("tab", { name: "Finalists" }).click();
+  await p.getByRole("heading", { name: /Finalist management/ }).waitFor();
+  await p.getByRole("tab", { name: "Teams" }).click();
+  await p.getByRole("heading", { name: /Teams & students directory/ }).waitFor();
+  await p.getByRole("tab", { name: "Settings" }).click();
+  await p.getByRole("heading", { name: /Competition settings/ }).waitFor();
+  await p.getByRole("tab", { name: "Submissions" }).click();
+  await click("Clear sample data");
   assert.deepEqual(errors, []);
   console.log("Chrome smoke test passed");
 } finally {

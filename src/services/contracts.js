@@ -12,6 +12,8 @@
  * @typedef {import("./types.js").DeckDownload} DeckDownload
  * @typedef {import("./types.js").CompetitionSettings} CompetitionSettings
  * @typedef {import("./types.js").Enquiry} Enquiry
+ * @typedef {import("./types.js").EnquiryAck} EnquiryAck
+ * @typedef {import("./types.js").TeamInvitation} TeamInvitation
  */
 
 /**
@@ -29,28 +31,49 @@
  * @property {(draft: Partial<StudentEntry>) => Promise<StudentEntry>} saveDraft
  * @property {(draft: Partial<StudentEntry>) => Promise<StudentEntry>} submitEntry
  * @property {() => Promise<StudentEntry>} confirmAttendance
+ * @property {(action: "confirm" | "decline") => Promise<StudentEntry>} [respondAttendance]
  * @property {() => Promise<AdminEntry[]>} listReviewEntries
  * @property {(entryId: string, review: ReviewScores) => Promise<AdminEntry>} saveReview
- * @property {(entryId: string, decision: "Shortlisted" | "Not selected") => Promise<AdminEntry>} publishDecision
+ * @property {(entryId: string, decision: "Shortlisted" | "Not selected", tieBreakReason?: string) => Promise<AdminEntry>} publishDecision
+ * @property {() => Promise<any>} [getOverviewCounts]
+ * @property {() => Promise<any[]>} [listJurors]
+ * @property {(entryId: string, jurorIds: string[]) => Promise<AdminEntry>} [assignJurors]
+ * @property {() => Promise<any>} [getRankingPreview]
+ * @property {(payload: any) => Promise<any>} [publishShortlistBatch]
+ * @property {(entryId: string, patch: any) => Promise<AdminEntry>} [updateFinalist]
+ * @property {(idempotencyKey: string) => Promise<any>} [releaseWinners]
+ * @property {() => Promise<any>} [getPublicWinners]
+ * @property {() => Promise<any[]>} [listTeams]
+ * @property {(teamId: string, patch: any) => Promise<any>} [updateTeamMetadata]
+ * @property {() => Promise<{ sent: TeamInvitation[], received: TeamInvitation[] }>} [listInvitations]
+ * @property {(email: string) => Promise<TeamInvitation>} [createInvitation]
+ * @property {(token: string, accept: boolean) => Promise<any>} [respondInvitation]
+ * @property {(id: string) => Promise<any>} [revokeInvitation]
+ * @property {(kind: "submissions" | "rankings" | "finalists") => Promise<{ csv: string, fileName: string }>} [exportCsv]
+ * @property {() => Promise<void>} [loadDemoFixtures]
+ * @property {() => Promise<void>} [clearDemoFixtures]
  */
 
 /**
  * @typedef {Object} DeckStorageService
- * @property {(file: File) => void} validateFile
- * @property {(file: File) => Promise<DeckMetadata>} uploadDeck
+ * @property {(file: File, maxBytes?: number) => void} validateFile
+ * @property {(file: File, onProgress?: (status: string) => void) => Promise<DeckMetadata>} uploadDeck
  * @property {(fileId: string, fallbackName?: string) => Promise<DeckDownload>} downloadDeck
+ * @property {(fileId: string, fallbackName?: string) => Promise<DeckDownload>} [previewDeck]
  */
 
 /**
  * @typedef {Object} SettingsService
  * @property {() => Promise<CompetitionSettings>} getSettings
  * @property {(closed: boolean) => Promise<CompetitionSettings>} setSubmissionsClosed
+ * @property {(patch: Partial<CompetitionSettings>) => Promise<CompetitionSettings>} [updateSettings]
  */
 
 /**
  * @typedef {Object} EnquiriesService
- * @property {(payload: { email: string, message: string }) => Promise<Enquiry>} submitEnquiry
+ * @property {(payload: { email: string, message: string }) => Promise<EnquiryAck>} submitEnquiry
  * @property {() => Promise<Enquiry[]>} listEnquiries
+ * @property {(id: string, status: "new" | "in_progress" | "resolved") => Promise<Enquiry>} [updateEnquiryStatus]
  */
 
 /**

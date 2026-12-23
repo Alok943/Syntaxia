@@ -66,6 +66,7 @@ function createInMemoryGateway(): DataGateway {
     fileId: "deck-a-1",
     file: "alpha.pdf",
     submitted: "2027-01-10T10:00:00.000Z",
+    version: 2,
     review: { Clarity: 18, Originality: 22, Feasibility: 20, Impact: 27, notes: "Private juror note" },
     score: 87,
   };
@@ -128,7 +129,7 @@ function createInMemoryGateway(): DataGateway {
     async saveDraft(user, draft) {
       const existing = entriesByOwner.get(user.id);
       if (existing && existing.status !== "Draft") {
-        throw new ApiError(409, "CONFLICT", "Your entry is already submitted and locked.");
+        throw new ApiError(409, "ENTRY_LOCKED", "Your entry is already submitted and locked.");
       }
       const next: AdminEntry = {
         ...(existing || {
@@ -148,10 +149,12 @@ function createInMemoryGateway(): DataGateway {
           fileId: "",
           file: "",
           submitted: null,
+          version: 0,
         }),
         ...draft,
         email: user.email,
         status: "Draft",
+        version: (existing?.version || 0) + 1,
       };
       entriesByOwner.set(user.id, next);
       return toStudentSafe(next);
@@ -162,7 +165,10 @@ function createInMemoryGateway(): DataGateway {
       const full = entriesByOwner.get(user.id)!;
       full.status = "Submitted";
       full.submitted = new Date().toISOString();
-      return { ...saved, status: "Submitted", submitted: full.submitted };
+      return {
+        entry: { ...saved, status: "Submitted", submitted: full.submitted },
+        replayed: false,
+      };
     },
     async confirmAttendance(user) {
       const existing = entriesByOwner.get(user.id);
@@ -174,9 +180,11 @@ function createInMemoryGateway(): DataGateway {
     },
     async authorizeDeckUpload(user, input) {
       return {
+        uploadId: "00000000-0000-4000-8000-000000000001",
         objectPath: `${user.id}/staging-${input.fileName}`,
         signedUrl: "https://example.invalid/upload",
         token: "signed-token",
+        expiresAt: new Date(Date.now() + 900_000).toISOString(),
       };
     },
     async confirmDeckUpload(user, input) {
@@ -184,9 +192,11 @@ function createInMemoryGateway(): DataGateway {
       deckOwners.set(fileId, user.id);
       return {
         fileId,
-        fileName: input.fileName,
-        mimeType: input.mimeType,
-        sizeBytes: input.sizeBytes,
+        fileName: input.objectPath.split("/").pop() || "deck.pdf",
+        mimeType: "application/pdf",
+        sizeBytes: 1024,
+        verificationStatus: "verified",
+        scanResult: "pending",
       };
     },
     async getDeckDownloadUrl(user, fileId) {
@@ -233,15 +243,16 @@ function createInMemoryGateway(): DataGateway {
       return target;
     },
     async submitEnquiry(input) {
-      const item: Enquiry = {
-        id: `enq-${enquiries.length + 1}`,
+      const id = `enq-${enquiries.length + 1}`;
+      const receivedAt = new Date().toISOString();
+      enquiries.push({
+        id,
         email: input.email,
         message: input.message,
-        createdAt: new Date().toISOString(),
+        createdAt: receivedAt,
         status: "new",
-      };
-      enquiries.push(item);
-      return item;
+      });
+      return { ok: true, id, receivedAt };
     },
     async listEnquiries(user) {
       if (user.role !== "organiser") {
@@ -309,12 +320,11 @@ describe("Authentication and role-based permissions", () => {
     assert.equal(meOrganiser.status, 200);
     assert.equal(meOrganiser.body.role, "organiser");
 
-    // Student B sends a forged role property in draft payload; role must remain student
     const draftRes = await request(
       "/api/student/entry/draft",
       {
         method: "PUT",
-        body: JSON.stringify({ team: "Team B", role: "organiser" }),
+        body: JSON.stringify({ team: "Team B", role: "organiser", expectedVersion: 0 }),
       },
       "token-student-b",
     );
@@ -332,7 +342,6 @@ describe("Authentication and role-based permissions", () => {
     assert.equal("review" in studentARes.body.entry, false);
     assert.equal("score" in studentARes.body.entry, false);
 
-    // Unrelated student B cannot see Student A's entry or download Student A's deck
     const studentBEntry = await request("/api/student/entry", {}, "token-student-b");
     assert.equal(studentBEntry.status, 200);
     assert.notEqual(studentBEntry.body.entry?.id, "SX-TEST0001");
@@ -412,7 +421,6 @@ describe("Authentication and role-based permissions", () => {
     assert.equal(assignedScore.status, 200);
     assert.equal(assignedScore.body.score, 92);
 
-    // Jurors cannot publish decisions, toggle competition settings, or read enquiries
     const jurorPublish = await request(
       "/api/review/entries/SX-TEST0001/decision",
       { method: "POST", body: JSON.stringify({ decision: "Shortlisted" }) },

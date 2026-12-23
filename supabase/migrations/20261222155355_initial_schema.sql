@@ -167,3 +167,8 @@ create index if not exists entries_state_idx on public.entries (state);
 create index if not exists assignments_juror_idx on public.assignments (juror_id);
 create index if not exists reviews_entry_idx on public.reviews (entry_id);
 create index if not exists enquiries_created_idx on public.enquiries (created_at desc);
+
+-- Avoid exposing any table before its policies are installed.
+revoke all on public.competitions, public.profiles, public.teams, public.team_members, public.decks, public.entries, public.assignments, public.reviews, public.decisions, public.enquiries, public.audit_logs, public.notification_jobs from public, anon, authenticated;
+grant select, insert, update, delete on public.competitions, public.profiles, public.teams, public.team_members, public.decks, public.entries, public.assignments, public.reviews, public.decisions, public.enquiries, public.audit_logs, public.notification_jobs to service_role;
+
