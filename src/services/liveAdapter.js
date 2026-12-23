@@ -41,19 +41,36 @@ function mapHttpError(status, code, message) {
  */
 export function createLiveServices(config) {
   const apiBase = config.apiBaseUrl.replace(/\/+$/, "");
-  const supabase = createClient(config.supabaseUrl, config.supabasePublishableKey, {
-    auth: {
-      persistSession: true,
-      autoRefreshToken: true,
-      detectSessionInUrl: false,
-    },
-  });
+  let client = null;
+
+  // Created on first use. Opening the sample walkthrough must not contact Supabase or the API,
+  // or refresh or sign out a stored session.
+  function supabase() {
+    if (client) return client;
+    client = createClient(config.supabaseUrl, config.supabasePublishableKey, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: false,
+      },
+    });
+    client.auth.onAuthStateChange(() => {
+      resolveSessionUser()
+        .then((user) => {
+          for (const listener of authListeners) listener(user);
+        })
+        .catch(() => {
+          for (const listener of authListeners) listener(null);
+        });
+    });
+    return client;
+  }
 
   const authListeners = new Set();
   const lastOtpSentAt = new Map();
 
   async function getAccessToken() {
-    const { data, error } = await supabase.auth.getSession();
+    const { data, error } = await supabase().auth.getSession();
     if (error || !data.session?.access_token) {
       throw new ServiceError("UNAUTHORIZED", "Please sign in to continue.", false);
     }
@@ -90,29 +107,19 @@ export function createLiveServices(config) {
   }
 
   async function resolveSessionUser() {
-    const { data } = await supabase.auth.getSession();
+    const { data } = await supabase().auth.getSession();
     if (!data.session?.access_token) return null;
     try {
       const me = await apiRequest("/me", { method: "GET" });
       return { userId: me.userId, email: me.email, role: me.role };
     } catch (err) {
       if (err instanceof ServiceError && err.code === "UNAUTHORIZED") {
-        await supabase.auth.signOut().catch(() => {});
+        await supabase().auth.signOut().catch(() => {});
         return null;
       }
       throw err;
     }
   }
-
-  supabase.auth.onAuthStateChange(() => {
-    resolveSessionUser()
-      .then((user) => {
-        for (const listener of authListeners) listener(user);
-      })
-      .catch(() => {
-        for (const listener of authListeners) listener(null);
-      });
-  });
 
   const auth = {
     async getSession() {
@@ -137,7 +144,7 @@ export function createLiveServices(config) {
           true,
         );
       }
-      const { error } = await supabase.auth.signInWithOtp({
+      const { error } = await supabase().auth.signInWithOtp({
         email,
         options: { shouldCreateUser: true },
       });
@@ -157,7 +164,7 @@ export function createLiveServices(config) {
       if (!/^\d{6}$/.test(token)) {
         throw new ServiceError("VALIDATION_ERROR", "Enter the 6-digit verification code.", false);
       }
-      const { data, error } = await supabase.auth.verifyOtp({
+      const { data, error } = await supabase().auth.verifyOtp({
         email,
         token,
         type: "email",
@@ -175,7 +182,7 @@ export function createLiveServices(config) {
       return user;
     },
     async signOut() {
-      const { error } = await supabase.auth.signOut();
+      const { error } = await supabase().auth.signOut();
       if (error) throw new ServiceError("UNKNOWN_ERROR", "Could not sign out cleanly.", true);
       for (const listener of authListeners) listener(null);
     },
@@ -212,7 +219,7 @@ export function createLiveServices(config) {
         body: JSON.stringify({ fileName: file.name, mimeType, sizeBytes: file.size }),
       });
       onProgress?.("Uploading presentation...");
-      const { error: uploadErr } = await supabase.storage
+      const { error: uploadErr } = await supabase().storage
         .from("decks")
         .uploadToSignedUrl(authz.objectPath, authz.token, file, { contentType: mimeType });
       if (uploadErr) {

@@ -15,6 +15,7 @@ const Contact = React.lazy(() =>
 const Terms = React.lazy(() =>
   import("./Portal").then((m) => ({ default: m.Terms })),
 );
+const DemoTour = React.lazy(() => import("./DemoTour"));
 function Brand() {
   return (
     <a className="brand" href="#home">
@@ -35,8 +36,8 @@ function Header({ route, session }) {
   return (
     <header
       className={
-        ["signin", "student", "admin", "register", "contact", "terms"].includes(
-          route,
+        ["signin", "student", "admin", "register", "contact", "terms", "demo"].includes(
+          route.split("/")[0],
         )
           ? ""
           : "home-header"
@@ -54,7 +55,7 @@ function Header({ route, session }) {
         ))}
       </nav>
       <div className="actions">
-        {session ? (
+        {route.split("/")[0] === "demo" ? null : session ? (
           session.role === "organiser" || session.role === "juror" ? (
             <a href="#admin">Review desk</a>
           ) : (
@@ -83,8 +84,15 @@ function App() {
   let [route, set] = useState(location.hash.slice(1) || "home");
   let [session, setSession] = useState(null);
   let [authReady, setAuthReady] = useState(false);
+  const inDemo = route.split("/")[0] === "demo";
+  // A direct visit to the demo leaves the real account alone until the visitor exits.
+  let [authStarted, startAuth] = useState(!inDemo);
+  useEffect(() => {
+    if (!inDemo) startAuth(true);
+  }, [inDemo]);
 
   useEffect(() => {
+    if (!authStarted) return;
     let active = true;
     services.auth
       .getSession()
@@ -105,7 +113,7 @@ function App() {
       active = false;
       unsubscribe();
     };
-  }, []);
+  }, [authStarted]);
 
   useEffect(() => {
     const sync = () => set(location.hash.slice(1) || "home");
@@ -122,7 +130,9 @@ function App() {
       <Header route={route} session={session} />
       <main>
         <React.Suspense fallback={<section role="status">Loading…</section>}>
-          {route === "terms" ? (
+          {inDemo ? (
+            <DemoTour role={route.split("/")[1]} />
+          ) : route === "terms" ? (
             <Terms />
           ) : route === "contact" ? (
             <Contact />
@@ -145,6 +155,7 @@ function App() {
         <a href="#admin">
           {services.mode === "demo" ? "Admin demo" : "Staff portal"}
         </a>
+        <a href="#demo">Explore demo</a>
         <span>
           {services.mode === "demo"
             ? "2027 · Frontend preview"

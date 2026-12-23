@@ -52,44 +52,6 @@ const DEMO_JURORS = [
   { id: "juror-2", email: "kabir.juror@example.org", name: "Kabir Sethi (Demo)" },
 ];
 
-/**
- * @template T
- * @param {string} key
- * @param {T} fallback
- * @returns {T}
- */
-function readStorage(key, fallback) {
-  try {
-    const raw = localStorage.getItem(key);
-    if (raw == null) return fallback;
-    const parsed = JSON.parse(raw);
-    return parsed ?? fallback;
-  } catch (err) {
-    throw new ServiceError("STORAGE_ERROR", "Could not read local demo storage.", true, err);
-  }
-}
-
-/**
- * @param {string} key
- * @param {unknown} value
- */
-function writeStorage(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch (err) {
-    throw new ServiceError("STORAGE_ERROR", "Could not save to local demo storage.", true, err);
-  }
-}
-
-function readSessionEmail() {
-  try {
-    const raw = localStorage.getItem(KEYS.session);
-    return raw ? raw.trim().toLowerCase() : null;
-  } catch {
-    return null;
-  }
-}
-
 function idbDeckOp(key, file) {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
@@ -172,9 +134,44 @@ function decorateDemoEntry(entry) {
 }
 
 /**
+ * @param {{
+ *   storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">,
+ *   files?: { get: (key: string) => Promise<File>, put: (key: string, file: File) => Promise<unknown> }
+ * }} [options] Defaults to localStorage and IndexedDB.
  * @returns {import("./contracts.js").AppServices}
  */
-export function createDemoServices() {
+export function createDemoServices(options = {}) {
+  const files = options.files || { get: idbDeckOp, put: idbDeckOp };
+  // Resolved per call so importing this module never needs a browser.
+  const storage = () => options.storage || localStorage;
+
+  function readStorage(key, fallback) {
+    try {
+      const raw = storage().getItem(key);
+      if (raw == null) return fallback;
+      return JSON.parse(raw) ?? fallback;
+    } catch (err) {
+      throw new ServiceError("STORAGE_ERROR", "Could not read local demo storage.", true, err);
+    }
+  }
+
+  function writeStorage(key, value) {
+    try {
+      storage().setItem(key, JSON.stringify(value));
+    } catch (err) {
+      throw new ServiceError("STORAGE_ERROR", "Could not save to local demo storage.", true, err);
+    }
+  }
+
+  function readSessionEmail() {
+    try {
+      const raw = storage().getItem(KEYS.session);
+      return raw ? raw.trim().toLowerCase() : null;
+    } catch {
+      return null;
+    }
+  }
+
   const authListeners = new Set();
   const otpChallenges = new Map();
   const lastOtpSentAt = new Map();
@@ -251,13 +248,13 @@ export function createDemoServices() {
         );
       }
       otpChallenges.delete(email);
-      localStorage.setItem(KEYS.session, email);
+      storage().setItem(KEYS.session, email);
       const user = { email, role: /** @type {const} */ ("student") };
       notifyAuth();
       return user;
     },
     async signOut() {
-      localStorage.removeItem(KEYS.session);
+      storage().removeItem(KEYS.session);
       notifyAuth();
     },
   };
@@ -271,7 +268,7 @@ export function createDemoServices() {
       validateDeckFile(file, cfg.maxDeckBytes);
       onProgress?.("Uploading presentation...");
       const fileId = crypto.randomUUID();
-      await idbDeckOp(fileId, file);
+      await files.put(fileId, file);
       return {
         fileId,
         fileName: file.name,
@@ -283,7 +280,7 @@ export function createDemoServices() {
     },
     async downloadDeck(fileId, fallbackName = "deck") {
       if (!fileId) throw new ServiceError("NOT_FOUND", "Deck unavailable in this browser.", false);
-      const file = await idbDeckOp(fileId);
+      const file = await files.get(fileId);
       if (!file) throw new ServiceError("NOT_FOUND", "Deck unavailable in this browser.", false);
       return {
         blob: file,
@@ -903,7 +900,7 @@ export function createDemoServices() {
         { type: "application/pdf" },
       );
       const fileId = "demo-sample-pdf";
-      await idbDeckOp(fileId, samplePdf);
+      await files.put(fileId, samplePdf);
 
       const fixtures = [
         {

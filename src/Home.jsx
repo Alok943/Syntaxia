@@ -50,9 +50,9 @@ function Register() {
     </a>
   );
 }
-function Hero({ quiet, setQuiet }) {
-  const [intro, setIntro] = useState(() =>
-    !played && !quiet && ["", "#home"].includes(location.hash) ? 1 : 0,
+function Hero({ quiet }) {
+  const [intro] = useState(
+    () => !played && !quiet && ["", "#home"].includes(location.hash),
   );
   const [word, setWord] = useState("possible.");
   useEffect(() => {
@@ -83,9 +83,8 @@ function Hero({ quiet, setQuiet }) {
   }, [quiet, intro]);
   return (
     <>
-      {intro > 0 && !quiet && (
+      {intro && !quiet && (
         <div
-          key={intro}
           className="intro"
           aria-hidden="true"
           onAnimationEnd={(e) => {
@@ -102,7 +101,7 @@ function Hero({ quiet, setQuiet }) {
           </svg>
         </div>
       )}
-      <div className={intro ? "hero entering" : "hero"} key={"hero" + intro}>
+      <div className={intro ? "hero entering" : "hero"}>
         <Sparks />
         <div className="copy">
           <div className="label">Student innovation challenge</div>
@@ -116,19 +115,6 @@ function Hero({ quiet, setQuiet }) {
           </h1>
           <p>For school and college students across India.</p>
           <Register />
-        </div>
-        <div className="motion-controls">
-          <button
-            onClick={() => {
-              setQuiet(false);
-              setIntro((v) => v + 1);
-            }}
-          >
-            ↻ Replay intro
-          </button>
-          <button onClick={() => setQuiet(!quiet)}>
-            {quiet ? "▷ Play motion" : "Ⅱ Pause motion"}
-          </button>
         </div>
       </div>
       <div className="ribbon">
@@ -331,8 +317,9 @@ function Timeline({ quiet, settings }) {
   useEffect(() => {
     if (quiet) return;
     function draw() {
-      const el = ref.current,
-        { top, bottom } = el.getBoundingClientRect();
+      const el = ref.current;
+      if (!el) return; // A scroll can land between leaving the page and cleanup.
+      const { top, bottom } = el.getBoundingClientRect();
       if (bottom < 0 || top > innerHeight) manual.current = false;
       if (manual.current) return;
       const p = clamp((innerHeight * 0.7 - top) / (innerHeight * 0.55));
@@ -535,7 +522,7 @@ export default function Home() {
   }, []);
   return (
     <div id="home" className={quiet ? "landing quiet" : "landing"}>
-      <Hero {...{ quiet, setQuiet }} />
+      <Hero quiet={quiet} />
       <Challenge quiet={quiet} />
       <Timeline quiet={quiet} settings={settings} />
       <Prizes quiet={quiet} winners={winners} />

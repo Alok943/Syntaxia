@@ -9,6 +9,12 @@ export const RUBRIC_LIMITS = /** @type {const} */ ([
   ["Impact", 30],
 ]);
 
+/**
+ * Typed at any sign-in form, this opens the isolated sample walkthrough. It is not an account:
+ * no code is sent and no live data is reachable. `.test` can never be a real mailbox.
+ */
+export const DEMO_EMAIL = "demo@syntaxia.test";
+
 export const FINALIST_CAP = 100;
 export const MAX_DECK_BYTES = 20 * 1024 * 1024;
 export const ALLOWED_DECK_EXTENSIONS = /\.(pdf|pptx)$/i;
@@ -237,6 +243,7 @@ export function stripPrivateReviewData(entry) {
   const {
     review: _review,
     score: _score,
+    reviewsByJuror: _reviewsByJuror,
     meanScore: _meanScore,
     assignedJurorIds: _assignedJurorIds,
     assignedCount: _assignedCount,

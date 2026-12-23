@@ -5,13 +5,12 @@ import {
   formatSubmittedIST,
   isoToIstInput,
   istInputToIso,
-  services,
   toServiceError,
 } from "./services";
+import { useServices } from "./services/context";
 import { DemoNotice, Summary } from "./EntrySummary";
 import "./review.css";
 
-const demo = services.mode === "demo";
 const PAGE_SIZE = 15;
 const isFinalist = (entry) =>
   ["Shortlisted", "Attendance confirmed"].includes(entry.status);
@@ -35,12 +34,15 @@ function triggerCsvDownload(csv, fileName) {
 }
 
 function DeskHeader({ session, manager, setPreview, busy, onSignOut }) {
+  const services = useServices();
+  const demo = services.mode === "demo";
+  const sample = services.mode === "walkthrough";
   return (
     <div className="desk-banner">
       <div className="desk-width">
         <div>
           <div className="desk-tag">
-            {demo ? "Local demo" : manager ? "Organiser" : "Juror"} · Syntaxia
+            {demo ? "Local demo" : (sample ? "Sample " : "") + (manager ? "organiser" : "juror")} · Syntaxia
             2027
           </div>
           <h2 key={String(manager)}>
@@ -68,9 +70,11 @@ function DeskHeader({ session, manager, setPreview, busy, onSignOut }) {
         ) : (
           <div className="desk-account">
             <span>{session.email}</span>
-            <button disabled={busy} onClick={onSignOut}>
-              Sign out
-            </button>
+            {!sample && (
+              <button disabled={busy} onClick={onSignOut}>
+                Sign out
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -260,6 +264,7 @@ function Scorecard({ entry, manager, busy, save, publish }) {
 }
 
 function AssignmentBox({ entry, jurors, busy, onAssign }) {
+  const services = useServices();
   const [selected, setSelected] = useState(entry.assignedJurorIds || []);
   const [msg, setMsg] = useState("");
   useEffect(() => {
@@ -308,6 +313,7 @@ function AssignmentBox({ entry, jurors, busy, onAssign }) {
 }
 
 function ReviewRow({ entry, manager, busy, hidden, update, full, cap, jurors }) {
+  const services = useServices();
   const [error, setError] = useState("");
   const [opened, setOpened] = useState(false);
   async function change(request, fallback) {
@@ -404,6 +410,8 @@ function ReviewRow({ entry, manager, busy, hidden, update, full, cap, jurors }) 
 }
 
 function RankingsPanel({ refresh, settings }) {
+  const services = useServices();
+  const sample = services.mode === "walkthrough";
   const [preview, setPreview] = useState(null);
   const [tieReasons, setTieReasons] = useState({});
   const [selection, setSelection] = useState({});
@@ -420,7 +428,7 @@ function RankingsPanel({ refresh, settings }) {
     } catch (err) {
       setError(toServiceError(err, "Could not load ranking preview.").message);
     }
-  }, []);
+  }, [services]);
 
   useEffect(() => {
     load();
@@ -529,7 +537,7 @@ function RankingsPanel({ refresh, settings }) {
             const notSelected = chosenDecisions.filter((d) => d.decision === "Not selected").length;
             if (
               !confirm(
-                `Publish batch of ${chosenDecisions.length} decisions (${shortlisted} shortlisted, ${notSelected} not selected)? Notification jobs will be queued without sending immediately.`,
+                `Publish batch of ${chosenDecisions.length} decisions (${shortlisted} shortlisted, ${notSelected} not selected)? ${sample ? "Simulated: no email is sent." : "Notification jobs will be queued without sending immediately."}`,
               )
             ) {
               return;
@@ -567,7 +575,7 @@ function RankingsPanel({ refresh, settings }) {
             setMsg("");
             try {
               await services.entries.releaseWinners(crypto.randomUUID());
-              setMsg("Winners released publicly.");
+              setMsg(sample ? "Simulated: winners released in this tab only." : "Winners released publicly.");
               await refresh();
             } catch (err) {
               setError(toServiceError(err, "Could not release winners.").message);
@@ -586,6 +594,7 @@ function RankingsPanel({ refresh, settings }) {
 }
 
 function FinalistsPanel({ entries, refresh }) {
+  const services = useServices();
   const finalists = entries.filter((e) =>
     ["Shortlisted", "Attendance confirmed", "Attendance declined"].includes(e.status),
   );
@@ -719,6 +728,7 @@ function FinalistsPanel({ entries, refresh }) {
 }
 
 function TeamsDirectoryPanel({ refresh }) {
+  const services = useServices();
   const [teams, setTeams] = useState([]);
   const [editing, setEditing] = useState(null);
   const [reason, setReason] = useState("");
@@ -732,7 +742,7 @@ function TeamsDirectoryPanel({ refresh }) {
     } catch (err) {
       setError(toServiceError(err, "Could not load teams directory.").message);
     }
-  }, []);
+  }, [services]);
 
   useEffect(() => {
     load();
@@ -848,6 +858,7 @@ function TeamsDirectoryPanel({ refresh }) {
 }
 
 function SettingsPanel({ settings, onSaved }) {
+  const services = useServices();
   const [form, setForm] = useState({
     opensAt: isoToIstInput(settings.opensAt),
     closesAt: isoToIstInput(settings.closesAt),
@@ -961,6 +972,8 @@ function SettingsPanel({ settings, onSaved }) {
 }
 
 export function ReviewDesk({ session }) {
+  const services = useServices();
+  const demo = services.mode === "demo";
   const [entries, setEntries] = useState([]);
   const [messages, setMessages] = useState([]);
   const [settings, setSettings] = useState(null);
@@ -1006,7 +1019,7 @@ export function ReviewDesk({ session }) {
     } catch (err) {
       setLoadError(toServiceError(err, "Could not load review desk.").message);
     }
-  }, [canManage]);
+  }, [canManage, services]);
 
   useEffect(() => {
     loadAll();

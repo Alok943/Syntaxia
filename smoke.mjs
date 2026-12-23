@@ -14,6 +14,7 @@ try {
   const fill = (s, v) => p.getByLabel(s).first().fill(v);
   await p.goto(base);
   await p.locator(".hero").waitFor();
+  assert.equal(await p.getByRole("button", { name: /motion|intro/i }).count(), 0);
   await p.waitForFunction(
     () => !document.querySelector(".intro:not([hidden])"),
   );

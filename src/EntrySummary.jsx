@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from "react";
-import { services, toServiceError } from "./services";
+import { toServiceError } from "./services";
+import { useServices } from "./services/context";
 
 export function DemoNotice() {
+  const services = useServices();
   if (services.mode !== "demo") return null;
   return (
     <p className="note">
@@ -12,6 +14,7 @@ export function DemoNotice() {
 }
 
 export function Download({ entry }) {
+  const services = useServices();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [previewUrl, setPreviewUrl] = useState("");

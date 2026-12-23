@@ -165,24 +165,6 @@ header .btn:focus-visible {
   margin: 0 auto 24px;
   max-width: 54vw;
 }
-.motion-controls {
-  position: absolute;
-  bottom: calc(16px + 1.4vw);
-  left: 4%;
-  right: 4%;
-  display: flex;
-  justify-content: space-between;
-}
-.motion-controls button {
-  background: #080808de;
-  padding: 0 12px;
-  border-radius: 30px;
-  font-size: 14px;
-  height: 44px;
-}
-.motion-controls button:hover {
-  color: var(--o);
-}
 .sparks {
   position: absolute;
   inset: 0;
@@ -892,9 +874,6 @@ header .btn:focus-visible {
   }
   .fold .answer p {
     font-size: 15px;
-  }
-  .motion-controls button {
-    font-size: 13px;
   }
 }
 @media (max-width: 370px) {

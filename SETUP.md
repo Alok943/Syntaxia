@@ -127,3 +127,7 @@ Registration via `#register` or `#signin` always assigns the `student` role and 
   - `npm.cmd --prefix server test`
   - `node --test tests/services.test.mjs`
   - `npm.cmd test`
+
+## Interviewer walkthrough
+
+Open `/#demo`. It needs no account, API or configuration and works in live builds. Sample changes stay in that tab and clear on refresh. Entering `demo@syntaxia.test` at either sign-in form opens the same sample without a code. It is not an account and reaches no live data. Run `npm.cmd run test:demo` to check it (requires Chrome).

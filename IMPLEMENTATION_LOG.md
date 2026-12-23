@@ -270,3 +270,32 @@ Execute `ANTIGRAVITY_STEP_8.md` locally: extend student safeguards, verified tea
 - `supabase/migrations/20261223093000_step8_judging_and_safeguards.sql` is **not** applied to hosted Supabase (`hehwlmtkqwcffevsjoyt`) and has not yet been executed against a live/local PostgreSQL instance (Docker access is denied inside the sandbox).
 - `decks.scan_result` remains `'pending'` until a malware scanner is connected.
 - Live Resend SMTP delivery, outbound invitation/decision emails, and hosted Cloud Run/Vercel end-to-end verification remain outside Step 8.
+
+---
+
+## Step 9A · Isolated interviewer walkthrough · 23 December 2026
+
+Frontend only. No hosted service, live role or email was touched. Step 9B (staff invitations) is not started.
+
+### What changed
+- `/#demo`, `/#demo/juror` and `/#demo/organiser` show one set of fictional records through three roles, with a persistent banner, role selector, Reset demo and Exit demo. Linked from the footer and staff sign-in.
+- `src/services/walkthrough.js` holds an in-memory store and three role-scoped service containers. Methods not granted to a role are refused. Publication follows the server rules: complete reviews, finalist cap, tie-break reason at the cutoff, all-or-nothing batches and idempotent replay.
+- `src/services/samplePdf.js` generates a valid three-page PDF for each team.
+- `src/services/context.js` lets components read services from React context. `demoAdapter.js` accepts injected storage. Its default remains localStorage and IndexedDB.
+- `liveAdapter.js` creates the Supabase client on first use. Previously it started at import and called `/me` when a session was stored.
+- Fixed the local demo adapter returning `reviewsByJuror` to students, and a homepage timeline error when a scroll event landed while leaving the page.
+
+### Fixtures
+Ten teams, a five-place cap and dates relative to today, so the window is always open. HydroSense (`SX-SAMPLE01`) has one assigned juror. Scoring it 82 creates a cutoff tie between GridPulse and SafePath Maps.
+
+### Evidence
+| Check | Result |
+| --- | --- |
+| `node --test tests/services.test.mjs tests/walkthrough.test.mjs` | 15 passed (8 existing, 7 new) |
+| `npm.cmd run test:demo` | Passed at 1440 and 390 px in live-mode production builds, with 0 external requests. Also covers a second tab, reset, a stored session and draft surviving, the student block on `/#admin`, and a build with missing configuration at 320 px |
+| `npm.cmd test` | Existing Chrome smoke passed |
+| `npm.cmd --prefix server run build` and `test` | Build clean. 23 passed, 1 skipped (local Supabase integration, not run. The backend did not change) |
+
+Follow-up: removed the Replay intro and Pause motion buttons. The device reduced-motion setting still turns motion off. `demo@syntaxia.test` opens the walkthrough from either sign-in form.
+
+The demo test uses a mocked live session. It does not verify hosted sign-in or hosted judging.

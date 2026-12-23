@@ -78,7 +78,7 @@
 
 /**
  * @typedef {Object} AppServices
- * @property {"demo" | "live" | "unconfigured"} mode
+ * @property {"demo" | "live" | "walkthrough" | "unconfigured"} mode
  * @property {string | null} configError
  * @property {AuthService} auth
  * @property {EntriesService} entries

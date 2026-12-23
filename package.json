@@ -6,7 +6,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "npm run build && node smoke.mjs"
+    "test": "npm run build && node smoke.mjs",
+    "test:demo": "node smoke-demo.mjs"
   },
   "dependencies": {
     "@fontsource-variable/figtree": "^5.3.1",

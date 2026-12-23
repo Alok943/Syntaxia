@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
+  DEMO_EMAIL,
   PRIZE_AMOUNTS,
   createEmptyEntry,
   formatSubmittedIST,
-  services,
   toServiceError,
 } from "./services";
+import { useServices } from "./services/context";
 import { EntryArtwork, EntryProgress } from "./EntryArtwork";
 import "./entry.css";
 import "./info.css";
@@ -13,6 +14,7 @@ import { DemoNotice, Download, Summary } from "./EntrySummary";
 import { ReviewDesk } from "./ReviewDesk";
 
 function ConfigBlocked() {
+  const services = useServices();
   return (
     <div role="alert" className="note">
       <strong>Service unavailable</strong>
@@ -22,6 +24,7 @@ function ConfigBlocked() {
 }
 
 function Login({ route }) {
+  const services = useServices();
   const [address, setAddress] = useState("");
   const [otp, setOtp] = useState(null);
   const [error, setError] = useState("");
@@ -42,9 +45,13 @@ function Login({ route }) {
     tick();
     const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
-  }, [otp]);
+  }, [otp, services]);
 
   async function send() {
+    if (address.trim().toLowerCase() === DEMO_EMAIL) {
+      location.hash = "demo";
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -127,7 +134,8 @@ function Login({ route }) {
         {isStaff && (
           <p className="note">
             Authorised reviewers and organisers only. Roles are assigned by an
-            administrator.
+            administrator. Just looking? <a href="#demo">Explore demo</a> with
+            sample data.
           </p>
         )}
         <label>
@@ -155,6 +163,7 @@ function Login({ route }) {
               <input
                 key={otp.demoPin || otp.expiresAt}
                 name="code"
+                aria-describedby={otp.demoPin ? undefined : "otp-help"}
                 autoComplete="one-time-code"
                 autoFocus
                 placeholder="000000"
@@ -163,6 +172,11 @@ function Login({ route }) {
                 required
               />
             </label>
+            {!otp.demoPin && (
+              <p id="otp-help" className="code-hint">
+                Didn’t receive your code? Check your spam or junk folder.
+              </p>
+            )}
             <div className="code-options">
               <button type="button" disabled={busy || cooldown > 0} onClick={send}>
                 {cooldown > 0 ? `Resend in ${cooldown}s` : "Resend"}
@@ -205,6 +219,7 @@ function Login({ route }) {
 }
 
 function TeamInvitations({ disabled }) {
+  const services = useServices();
   const [invites, setInvites] = useState({ sent: [], received: [] });
   const [inviteEmail, setInviteEmail] = useState("");
   const [tokenInput, setTokenInput] = useState("");
@@ -219,7 +234,7 @@ function TeamInvitations({ disabled }) {
     } catch {
       // Non-blocking secondary panel
     }
-  }, []);
+  }, [services]);
 
   useEffect(() => {
     load();
@@ -356,7 +371,8 @@ function TeamInvitations({ disabled }) {
   );
 }
 
-function Student({ session }) {
+export function Student({ session }) {
+  const services = useServices();
   const user = session.email;
   const [d, setD] = useState(null);
   const [compSettings, setCompSettings] = useState(null);
@@ -388,7 +404,7 @@ function Student({ session }) {
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [user, services]);
 
   useEffect(() => {
     loadEntry();
@@ -498,7 +514,7 @@ function Student({ session }) {
       <div className="entry-form student-form">
         <div className="spread account-line">
           <span>{user}</span>
-          <button
+          {services.mode !== "walkthrough" && <button
             disabled={busy}
             onClick={async () => {
               if (dirty && !confirm("You have unsaved changes. Sign out anyway?")) return;
@@ -516,7 +532,7 @@ function Student({ session }) {
             }}
           >
             Sign out
-          </button>
+          </button>}
         </div>
         {compSettings && (
           <p className="window-meta">
@@ -790,6 +806,7 @@ function Student({ session }) {
 }
 
 function AccessDenied({ session }) {
+  const services = useServices();
   return (
     <div role="alert">
       <h2>Access restricted</h2>
@@ -816,6 +833,7 @@ function AccessDenied({ session }) {
 }
 
 export function Portal({ route, session, authReady }) {
+  const services = useServices();
   if (services.configError) {
     return (
       <section className="panel">
@@ -865,6 +883,7 @@ export function Portal({ route, session, authReady }) {
 }
 
 export function Contact() {
+  const services = useServices();
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
