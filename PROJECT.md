@@ -10,7 +10,7 @@ The current repo implements the frontend with browser-only persistence. Producti
 
 - Use the later two-month submission window from the interview. Online evaluation belongs to stage one. Stage two includes presentations and stalls on day one, then culture, results and awards on day two.
 - First ₹1,00,000, second ₹50,000 and third ₹30,000. Total ₹1,80,000.
-- Placeholder dates in 2027, eligibility across India, free entry, teams of one to four, a 20 MB PDF/PPTX limit, scoring weights, three speakers and 20 jurors are demo choices. Confirm these before launch. Profiles are fictional.
+- Placeholder dates in 2027, eligibility across India, free entry, teams of one to four, a 20 MB PDF/PPTX limit, scoring weights and three sample speakers are demo choices. The jury carousel features 20 real public figures as examples only. Their participation is unconfirmed. Replace the sample lineup with confirmed participants before launch. Portrait sources and licences are in `src/programme.js` and the Photo credits panel.
 - The interviewer requested two deliverables and described only one. Proposed second item is a concise process case study. Confirm with Palak before treating that as agreed.
 
 ## 2. Research and design decisions
@@ -39,7 +39,7 @@ Follow README.md. React and Vite support a static frontend handoff. Hash navigat
 
 | Route                                      | Behaviour                                                                                        |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| #home, #challenge, #timeline, #jury, #faqs | Scroll to competition information, page through profiles, expand rules                           |
+| #home, #challenge, #timeline, #prizes, #jury, #faqs | Scroll to competition information, page through profiles, expand rules                           |
 | #register, #signin                         | Email and visible five-minute demo code with resend                                              |
 | #student                                   | Team → idea and deck → review → locked receipt → decision → attendance                           |
 | #admin                                     | Open demo dashboard, search, deck download, scoring, decisions, submission switch, contact inbox |

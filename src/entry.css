@@ -1,0 +1,526 @@
+.entry-page {
+  --cobalt: #3846ef;
+  --mint: #90f7cd;
+  --lilac: #cbbaff;
+  max-width: none;
+  padding: 0;
+  border: 0;
+}
+.entry-layout {
+  display: grid;
+  grid-template-columns: 45% 55%;
+  min-height: max(650px, calc(100svh - 82px));
+}
+.student-layout {
+  grid-template-columns: 38% 62%;
+}
+.entry-art {
+  color: var(--paper);
+  background:
+    radial-gradient(ellipse at 50% 68%, #24203b4d, transparent 60%), #0b0b0b;
+  position: relative;
+  isolation: isolate;
+}
+.entry-art::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(#ffffff10 1px, transparent 1px),
+    linear-gradient(90deg, #ffffff10 1px, transparent 1px);
+  background-size: 38px 38px;
+  mask-image: linear-gradient(transparent, #000 60%, transparent);
+  z-index: -1;
+}
+.entry-scene {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: min(100%, calc(100svh - 82px));
+  padding: clamp(40px, 6vh, 90px) 5%;
+}
+.entry-tag {
+  font-size: clamp(11px, 0.9vw, 16px);
+  font-weight: 800;
+  letter-spacing: 0.135em;
+  text-transform: uppercase;
+}
+.entry-tag:before {
+  content: "";
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  background: var(--o);
+  border-radius: 50%;
+  margin-right: 10px;
+  animation: pulse 2s 3;
+}
+.entry-slogan {
+  margin: 24px 0 32px;
+  font-size: clamp(57px, min(6.6vw, 10svh), 122px);
+  letter-spacing: -0.065em;
+  font-weight: 880;
+  line-height: 1;
+}
+.entry-slogan div {
+  overflow: hidden;
+  padding-bottom: 0.14em;
+}
+.entry-slogan span,
+.entry-slogan em {
+  display: inline-block;
+  position: relative;
+  animation: rise 0.65s cubic-bezier(0.22, 0.8, 0.2, 1) both;
+}
+.entry-slogan em {
+  padding-inline: 0.12em;
+  animation-delay: 0.1s;
+}
+.entry-slogan em:after {
+  content: "";
+  position: absolute;
+  left: 5%;
+  bottom: -0.07em;
+  width: 90%;
+  height: 0.11em;
+  background: var(--o);
+  transform: rotate(-3deg);
+  transform-origin: left;
+  clip-path: polygon(
+    0 60%,
+    50% 0,
+    100% 25%,
+    86% 51%,
+    98% 80%,
+    58% 63%,
+    3% 100%
+  );
+  animation: draw 0.55s 0.45s both;
+}
+.entry-pass,
+.entry-poster {
+  width: min(76%, 48svh, 510px);
+}
+.entry-art svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.entry-poster {
+  width: min(81%, 42svh, 480px);
+  background-color: var(--lilac);
+  background-image:
+    linear-gradient(#10101012 1px, transparent 1px),
+    linear-gradient(90deg, #10101012 1px, transparent 1px);
+  background-size: 22px 22px;
+  transform: rotate(-5deg);
+  border: 2px solid var(--ink);
+  box-shadow: 8px 8px 0 var(--o);
+}
+.scene-complete .entry-poster,
+.scene-review .entry-poster {
+  background-color: var(--mint);
+}
+.scene-complete .art1,
+.scene-review .art1,
+.scene-idea .art2,
+.scene-register .art2 {
+  display: none;
+}
+.entry-poster .part,
+.pass-arrival {
+  animation: assemble 0.65s 0.1s cubic-bezier(0.2, 0.8, 0.15, 1.08) both;
+}
+.entry-poster .part:nth-child(2) {
+  animation-delay: 0.22s;
+}
+.entry-poster .part:nth-child(3) {
+  animation-delay: 0.35s;
+}
+.entry-poster .part:nth-child(4) {
+  animation-delay: 0.45s;
+}
+.pass-star,
+.entry-poster .star {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: spin 4s ease-in-out;
+}
+@keyframes assemble {
+  from {
+    opacity: 0;
+    transform: translateY(-40px) rotate(-6deg);
+  }
+}
+.entry-form {
+  width: min(100%, 660px);
+  min-width: 0;
+  margin: auto;
+  padding: clamp(42px, 6vw, 100px) clamp(36px, 5vw, 84px);
+}
+.entry-heading,
+.student-form form,
+.entry-result {
+  animation: appear 0.4s ease-out both;
+}
+.entry-form small {
+  font: 750 13px/1.4 monospace;
+  letter-spacing: 0.08em;
+}
+.entry-form h2 {
+  font-size: clamp(38px, 4vw, 76px);
+  font-weight: 880;
+  letter-spacing: -0.055em;
+  margin: 14px 0 18px;
+}
+.entry-heading p {
+  color: #48443f;
+  margin: 0 0 28px;
+  max-width: 43ch;
+}
+.entry-form label {
+  font-weight: 720;
+  font-size: 16px;
+  line-height: 1.45;
+}
+.entry-form input:not([type="checkbox"]),
+.entry-form textarea,
+.entry-form select {
+  background: #fffdf9;
+  color: var(--ink);
+  border: 1.5px solid #89857e;
+  padding: 15px;
+  transition:
+    box-shadow 0.2s,
+    border-color 0.2s;
+  min-width: 0;
+}
+.entry-form input:focus,
+.entry-form textarea:focus,
+.entry-form select:focus {
+  outline: 2px solid var(--cobalt);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 6px #cbbaff88;
+}
+.entry-form input[readonly] {
+  background: #ede9e1;
+}
+.entry-form input[name="code"] {
+  font: 750 24px monospace;
+  letter-spacing: 0.35em;
+  text-align: center;
+}
+.entry-form input::placeholder {
+  color: #706e6b;
+  font-weight: 450;
+}
+.entry-form button {
+  border-radius: 40px;
+  min-height: 46px;
+  font-size: 16px;
+}
+.entry-form button:not(.btn) {
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid #99958f;
+}
+.entry-form button:not(.btn):hover {
+  background: var(--lilac);
+  border-color: transparent;
+}
+.entry-form .btn {
+  font-size: 17px;
+  font-weight: 800;
+  min-height: 52px;
+  padding-inline: 24px;
+}
+.entry-form .btn:hover,
+.entry-form .btn:focus-visible {
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+.login-form .btn {
+  width: 100%;
+  justify-content: space-between;
+}
+.login-form .btn:after {
+  content: "↗";
+  font-size: 1.2em;
+  transition: transform 0.2s;
+}
+.login-form .btn:hover:after {
+  transform: translate(3px, -2px);
+}
+.entry-form button:focus-visible,
+.entry-form a:focus-visible {
+  outline: 3px solid var(--cobalt);
+  outline-offset: 4px;
+}
+.entry-switch {
+  text-align: center;
+  font-size: 16px;
+}
+.entry-switch a {
+  font-weight: 800;
+  color: #2935c3;
+}
+.entry-form .note {
+  font-size: 14px;
+  line-height: 1.5;
+  background: #ebe6fa;
+  border-color: #967adf;
+  padding: 12px 16px;
+  margin: 26px 0 0;
+}
+.code-hint {
+  padding: 12px 16px;
+  background: var(--mint);
+  font-size: 15px;
+  animation: appear 0.3s both;
+}
+.code-hint b {
+  letter-spacing: 0.075em;
+}
+.entry-form .code-options {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: -8px 0 14px;
+}
+.entry-form .code-options button,
+.entry-form .account-line button {
+  padding: 0 6px;
+  min-height: 40px;
+  border: 0;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  font-size: 15px;
+}
+.entry-form [role="alert"] {
+  font-weight: 650;
+  color: #952e0e;
+}
+.entry-form [role="alert"]:empty,
+.entry-form [role="status"]:empty {
+  display: none;
+}
+.student-form {
+  width: min(100%, 920px);
+  padding-block: 38px;
+}
+.account-line {
+  gap: 8px;
+  font-size: 15px;
+  border-bottom: 1px solid #10101044;
+  padding-bottom: 10px;
+  margin-bottom: 28px;
+}
+.account-line span {
+  min-width: 0;
+}
+.entry-progress ol {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  gap: 10px;
+  margin: 10px 0 24px;
+}
+.entry-progress li {
+  flex: 1;
+  padding-top: 8px;
+  border-top: 4px solid #d5d1cb;
+  font-size: 15px;
+  font-weight: 700;
+  color: #625e58;
+}
+.entry-progress li.reached {
+  border-color: var(--cobalt);
+  color: var(--ink);
+}
+.entry-progress li[aria-current] {
+  border-color: var(--o);
+}
+.team-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.team-fields label {
+  margin: 0;
+}
+.team-fields label:nth-child(5),
+.team-fields label:last-child {
+  grid-column: 1/-1;
+}
+.student-form .actions {
+  margin-top: 28px;
+}
+.student-form .actions .btn {
+  margin-left: auto;
+}
+.student-form input::file-selector-button {
+  font: inherit;
+  font-weight: 700;
+  background: var(--lilac);
+  color: var(--ink);
+  cursor: pointer;
+  padding: 10px 15px;
+  border: 0;
+  border-radius: 30px;
+  margin-right: 12px;
+}
+.student-form input[type="file"] {
+  border: 2px dashed #82759e;
+  background: #f2edff;
+}
+.student-form textarea {
+  resize: vertical;
+}
+.student-form article {
+  border-top: 1px solid #10101055;
+}
+.student-form article h3 {
+  margin: 8px 0;
+}
+.student-form article small {
+  letter-spacing: 0;
+}
+.student-form [role="status"]:not(:empty) {
+  background: #d8f9ea;
+  padding: 12px;
+}
+.entry-result {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+.entry-result:before {
+  content: "✓";
+  background: var(--mint);
+  font: 700 0.65em/1.6 Arial;
+  text-align: center;
+  border-radius: 50%;
+  flex: none;
+  width: 1.6em;
+  animation: appear 0.4s 0.18s both;
+}
+@media (max-width: 1000px) {
+  .student-layout {
+    grid-template-columns: 34% 66%;
+  }
+  .student-layout .entry-slogan {
+    font-size: 5.5vw;
+  }
+  .entry-tag {
+    font-size: 10px;
+    letter-spacing: 0.08em;
+  }
+  .entry-form {
+    padding-inline: 4vw;
+  }
+}
+@media (max-width: 760px) {
+  .entry-layout {
+    display: block;
+    min-height: 0;
+  }
+  .entry-scene {
+    display: grid;
+    grid-template-columns: 1fr 36%;
+    grid-template-rows: auto auto;
+    min-height: 0;
+    padding: 22px 6%;
+    text-align: left;
+    gap: 10px 4%;
+  }
+  .entry-tag {
+    align-self: end;
+    letter-spacing: 0.045em;
+    font-size: clamp(9px, 1.8vw, 12px);
+  }
+  .entry-tag:before {
+    margin-right: 5px;
+  }
+  .entry-slogan,
+  .student-layout .entry-slogan {
+    font-size: clamp(32px, 8vw, 52px);
+    margin: 0;
+    align-self: start;
+  }
+  .entry-pass,
+  .entry-poster {
+    grid-column: 2;
+    grid-row: 1/3;
+    width: 100%;
+    max-width: 200px;
+    justify-self: center;
+  }
+  .entry-poster {
+    box-shadow: 4px 4px var(--o);
+    background-size: 12px 12px;
+  }
+  .entry-form {
+    padding: 32px 6% 42px;
+  }
+  .entry-form h2 {
+    font-size: clamp(34px, 7vw, 46px);
+    margin: 10px 0 16px;
+  }
+  .entry-form .note {
+    margin-top: 20px;
+  }
+  .student-form .actions button {
+    padding: 12px 16px;
+  }
+  .student-form .actions {
+    gap: 8px;
+  }
+  .student-form .actions .btn {
+    flex: 1;
+  }
+  .account-line {
+    margin-bottom: 18px;
+  }
+}
+@media (max-width: 540px) {
+  .team-fields {
+    grid-template-columns: 1fr;
+  }
+  .student-form .actions .btn {
+    flex-basis: 100%;
+  }
+  .student-form .actions button {
+    flex: 1;
+  }
+  .entry-tag {
+    display: none;
+  }
+  .entry-scene {
+    grid-template-rows: auto;
+  }
+  .entry-pass,
+  .entry-poster {
+    grid-row: 1;
+  }
+  .entry-slogan,
+  .student-layout .entry-slogan {
+    font-size: 10vw;
+    align-self: center;
+  }
+  .entry-form .code-options {
+    justify-content: space-between;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .entry-page *,
+  .entry-page *:before,
+  .entry-page *:after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

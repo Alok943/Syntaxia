@@ -16,7 +16,7 @@ body {
 main {
   background: var(--paper);
   min-height: 80vh;
-  overflow: hidden;
+  overflow: clip;
 }
 a {
   color: inherit;
@@ -28,8 +28,6 @@ footer,
 nav,
 .brand,
 .btn,
-.strip,
-.strip div,
 .spread {
   display: flex;
   align-items: center;
@@ -110,32 +108,12 @@ button:disabled {
 .menu {
   display: none;
 }
-.hero {
-  color: white;
-  text-align: center;
-  display: grid;
-  place-items: center;
-  background: #040404 url(/hero.png) center/100% 100% no-repeat;
-  height: clamp(470px, 42vw, 950px);
-  padding-bottom: 2vw;
-}
 .label,
 small {
   font-size: 0.83rem;
   text-transform: uppercase;
   letter-spacing: 0.14em;
   font-weight: 780;
-}
-.label {
-  font-size: clamp(11px, 1vw, 18px);
-}
-i {
-  display: inline-block;
-  width: 0.8em;
-  height: 0.8em;
-  border-radius: 50%;
-  background: var(--o);
-  margin-right: 0.4em;
 }
 h1,
 h2,
@@ -145,113 +123,8 @@ h3 {
   margin: 0.35em 0;
   font-weight: 810;
 }
-h1 {
-  font-size: clamp(46px, 5vw, 106px);
-}
-em {
-  position: relative;
-  font-weight: 860;
-}
-em:after {
-  content: "";
-  position: absolute;
-  width: 96%;
-  height: 0.12em;
-  bottom: -0.06em;
-  left: 2%;
-  background: var(--o);
-  transform: rotate(-3deg);
-  clip-path: polygon(
-    0 47%,
-    31% 10%,
-    68% 0,
-    98% 40%,
-    100% 65%,
-    88% 55%,
-    99% 90%,
-    56% 65%,
-    15% 90%,
-    4% 75%,
-    7% 100%
-  );
-}
 p {
   line-height: 1.55;
-}
-.copy p {
-  margin: 2em auto 1.4em;
-  font-size: clamp(16px, 1.3vw, 25px);
-  max-width: 40vw;
-}
-.copy .btn {
-  padding: 0.83em 1.55em;
-  border-radius: 60px;
-  font-size: clamp(17px, 1.38vw, 26px);
-  gap: 0.7em;
-}
-.copy span {
-  font-size: 1.28em;
-  line-height: 1;
-}
-.strip {
-  position: relative;
-  justify-content: space-evenly;
-  background: var(--o);
-  padding: 2.9vw 3%;
-  font-style: italic;
-  font-weight: 800;
-  font-size: 1.55vw;
-  transform: rotate(-1.3deg) scaleX(1.02);
-  margin: -2.3vw 0 1vw;
-  filter: drop-shadow(0 -5px #fff6e8);
-  clip-path: polygon(
-    0 7%,
-    4% 3%,
-    8% 7%,
-    13% 0,
-    19% 5%,
-    21% 2%,
-    27% 6%,
-    31% 3%,
-    38% 7%,
-    42% 2%,
-    49% 8%,
-    52% 3%,
-    57% 6%,
-    60% 1%,
-    66% 7%,
-    71% 2%,
-    76% 6%,
-    80% 3%,
-    84% 8%,
-    88% 2%,
-    94% 6%,
-    100% 0,
-    100% 96%,
-    95% 94%,
-    90% 98%,
-    86% 93%,
-    76% 98%,
-    69% 94%,
-    64% 100%,
-    51% 94%,
-    44% 99%,
-    40% 93%,
-    32% 97%,
-    24% 92%,
-    12% 98%,
-    7% 94%,
-    0 99%
-  );
-}
-.strip div {
-  gap: 1vw;
-}
-.strip strong,
-.strip b {
-  font-size: 4vw;
-  letter-spacing: -0.055em;
-  font-weight: 900;
 }
 section {
   padding: 6vw 7vw;
@@ -299,22 +172,6 @@ footer {
 }
 .dark small {
   color: var(--o);
-}
-.avatar {
-  border-radius: 50%;
-  background: #161616;
-  color: var(--o);
-  font-size: 2rem;
-  display: grid;
-  place-items: center;
-  width: 80px;
-  height: 80px;
-  font-weight: 800;
-  letter-spacing: -0.07em;
-}
-article:nth-child(even) .avatar {
-  background: var(--o);
-  color: black;
 }
 details {
   border-top: 1px solid #bbb;
@@ -405,15 +262,6 @@ input[type="checkbox"] {
   .grid {
     grid-template-columns: repeat(2, 1fr);
   }
-  .strip {
-    gap: 6px;
-  }
-  .hero {
-    height: 420px;
-  }
-  h1 {
-    font-size: 5.3vw;
-  }
 }
 @media (max-width: 720px) {
   header {
@@ -434,35 +282,6 @@ input[type="checkbox"] {
   .actions {
     gap: 7px;
   }
-  .hero {
-    background:
-      linear-gradient(#050505 0%, #05050500 32%) center bottom/100% 47vw
-        no-repeat,
-      url(/hero.png) center bottom/112% auto no-repeat,
-      #050505;
-    height: auto;
-    padding: 54px 0 40vw;
-  }
-  .copy p {
-    max-width: 80vw;
-    font-size: 16px;
-    margin: 1.6em auto 1.1em;
-  }
-  h1 {
-    font-size: clamp(38px, 10vw, 58px);
-  }
-  .strip {
-    margin-top: -4vw;
-    padding: 24px 3%;
-    font-size: clamp(11px, 2.9vw, 16px);
-  }
-  .strip div {
-    flex-direction: column;
-    gap: 3px;
-  }
-  .strip strong {
-    font-size: 5vw;
-  }
   section {
     padding: 48px 6%;
   }
@@ -470,7 +289,6 @@ input[type="checkbox"] {
     grid-template-columns: 1fr;
     gap: 0;
   }
-  #jury .grid,
   .panel .grid {
     grid-template-columns: 1fr 1fr;
     gap: 12px;
